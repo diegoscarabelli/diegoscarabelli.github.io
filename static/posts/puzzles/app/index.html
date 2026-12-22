@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Puzzles · No Spoon Labs</title>
+<meta name="description" content="Logic puzzles from age 4 to adult. Pick a type and a level, then play.">
+<meta name="color-scheme" content="light dark">
+<script>
+// Set the theme before the first paint (no flash). Same rules as js/ui/theme.js.
+(function () {
+  var t = null;
+  try { var a = window.parent !== window && window.parent.document.body.getAttribute('theme'); if (a === 'dark' || a === 'light') t = a; } catch (e) {}
+  if (!t) { try { var s = localStorage.getItem('theme'); if (s === 'dark' || s === 'light') t = s; } catch (e) {} }
+  if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  var r = document.documentElement;
+  r.setAttribute('data-theme', t);
+  r.style.colorScheme = t;
+  if (window.self !== window.top) r.classList.add('embedded');
+})();
+</script>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<main id="app" class="app" aria-live="off">
+  <noscript><p class="noscript">The puzzles need JavaScript turned on.</p></noscript>
+</main>
+<div id="announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
