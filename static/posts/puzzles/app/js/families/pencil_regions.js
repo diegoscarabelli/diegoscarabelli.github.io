@@ -35,12 +35,23 @@ function numberOpts(values, ans) {
   return { options: v.map((n) => ({ html: numberOption(n), label: String(n) })), answer: v.indexOf(ans) };
 }
 
-/** The answer plus up to k - 1 other numbers from the pool, the closest ones first (with a little chance). */
+/**
+ * The answer plus k - 1 other numbers, mostly from the pool (then plain near numbers). The answer's place in
+ * size order is drawn at random first, so it is the smallest, the biggest or in between equally often
+ * (as far as `lo` allows). Within each side the closest numbers come first, with a little chance.
+ */
 function pickNumbers(rng, ans, pool, k, lo = 1) {
-  const others = [...new Set(pool)].filter((v) => v !== ans && v >= lo)
-    .map((v) => ({ v, d: Math.abs(v - ans) + rng.float() * 1.5 }))
-    .sort((a, b) => a.d - b.d).map((o) => o.v);
-  return [ans, ...others.slice(0, k - 1)];
+  const near = Array.from({ length: k }, (_, d) => [ans - d - 1, ans + d + 1]).flat();
+  const side = (keep) => {
+    const byPool = [...new Set(pool)].filter((v) => keep(v) && v >= lo)
+      .map((v) => ({ v, d: Math.abs(v - ans) + rng.float() * 1.5 }))
+      .sort((a, b) => a.d - b.d).map((o) => o.v);
+    return [...new Set([...byPool, ...near.filter((v) => keep(v) && v >= lo).sort((a, b) => Math.abs(a - ans) - Math.abs(b - ans))])];
+  };
+  const below = side((v) => v < ans), above = side((v) => v > ans);
+  let nBelow = Math.min(rng.int(0, k - 1), below.length);
+  if (k - 1 - nBelow > above.length) nBelow = Math.min(below.length, k - 1 - above.length);
+  return [ans, ...below.slice(0, nBelow), ...above.slice(0, k - 1 - nBelow)];
 }
 
 /**
@@ -208,28 +219,24 @@ function filloPartition(rng, w, h, maxN) {
 }
 
 /**
- * Fillomino rules engine on a partly filled grid. Values 0 = empty. A group is a set of touching cells with
- * the same number; it may not be bigger than its number, must still have room to grow when smaller, and a
- * finished group must contain a given number (the stated rule "every shape shows one of its numbers").
+ * Fillomino rules engine on a partly filled grid, with the standard rules: every cell gets a number, and a
+ * group of touching cells with the same number has exactly that many cells. A shape may show none of its
+ * numbers, so an empty cell may take any number its open area leaves room for. Values 0 = empty.
  */
 function filloEngine(w, h, givens) {
   const N = w * h, nb = neighbors(w, h);
   const val = Int8Array.from(givens);
-  const isGiven = Uint8Array.from(givens, (v) => (v > 0 ? 1 : 0));
-  const dom = [...new Set(givens.filter((v) => v > 0))].sort((a, b) => a - b);
   const mark = new Int32Array(N);
   const buf = new Int16Array(N), buf2 = new Int16Array(N);
-  let stamp = 0, compGiven = false;
+  let stamp = 0;
   const comp = (i) => {
     const v = val[i];
     stamp++;
     let n = 0;
-    compGiven = false;
     buf[n++] = i;
     mark[i] = stamp;
     for (let k = 0; k < n; k++) {
       const c = buf[k];
-      if (isGiven[c]) compGiven = true;
       for (const d of nb[c]) if (mark[d] !== stamp && val[d] === v) { mark[d] = stamp; buf[n++] = d; }
     }
     return n;
@@ -252,7 +259,7 @@ function filloEngine(w, h, givens) {
   const compOk = (i) => {
     const v = val[i], s = comp(i);
     if (s > v) return false;
-    if (s === v) return compGiven;
+    if (s === v) return true;
     return room(v, s);
   };
   const okAt = (i) => {
@@ -260,27 +267,62 @@ function filloEngine(w, h, givens) {
     for (const d of nb[i]) if (val[d] > 0 && val[d] !== val[i] && !compOk(d)) return false;
     return true;
   };
+  // Open areas: empty cells joined through empty cells, with their sizes and the numbers along their edges.
+  // label() must run after the grid changes and before cands().
+  const areaOf = new Int16Array(N), areaSize = [], areaEdge = [], q = new Int16Array(N);
+  const label = () => {
+    areaOf.fill(-1);
+    areaSize.length = 0;
+    areaEdge.length = 0;
+    for (let s0 = 0; s0 < N; s0++) {
+      if (val[s0] || areaOf[s0] >= 0) continue;
+      const id = areaSize.length, edge = [];
+      let n = 0;
+      q[n++] = s0;
+      areaOf[s0] = id;
+      for (let k = 0; k < n; k++) {
+        for (const d of nb[q[k]]) {
+          if (val[d] === 0) { if (areaOf[d] < 0) { areaOf[d] = id; q[n++] = d; } } else if (!edge.includes(val[d])) edge.push(val[d]);
+        }
+      }
+      areaSize.push(n);
+      areaEdge.push(edge);
+    }
+  };
   /** Values that can go in empty cell i right now. */
   const cands = (i) => {
-    // First: which touching groups survive losing this cell (it then holds some other number)?
+    // Which touching groups survive losing this cell (it then holds some other number)?
     val[i] = 127;
     let starved = 0;
-    for (const d of nb[i]) if (val[d] > 0 && !compOk(d)) starved |= 1 << val[d];
-    const out = [];
-    for (const v of dom) {
-      if (starved & ~(1 << v)) continue;
-      val[i] = v;
-      if (compOk(i)) out.push(v);
-      val[i] = 127;
+    for (const d of nb[i]) {
+      if (val[d] > 0 && val[d] !== 127 && !compOk(d)) {
+        if (starved && starved !== val[d]) { val[i] = 0; return []; }
+        starved = val[d];
+      }
     }
     val[i] = 0;
+    const edge = areaEdge[areaOf[i]];
+    const size = areaSize[areaOf[i]], out = [];
+    const tryV = (v) => {
+      val[i] = v;
+      if (okAt(i)) out.push(v);
+      val[i] = 0;
+    };
+    if (starved) { tryV(starved); return out; }
+    // A number no edge group has: the shape lies inside the open area, so it fits when the area is big enough.
+    for (let v = 1; v <= size; v++) if (!edge.includes(v)) out.push(v);
+    // An edge number fits as plainly as any other when no neighbor holds it and the area has room for it.
+    for (const v of edge) {
+      if (v <= size && !nb[i].some((d) => val[d] === v)) out.push(v);
+      else tryV(v);
+    }
     return out;
   };
   const valid = () => {
     for (let i = 0; i < N; i++) if (val[i] && !compOk(i)) return false;
     return true;
   };
-  return { N, val, dom, cands, valid, okAt };
+  return { N, val, cands, valid, okAt, label };
 }
 
 /**
@@ -299,6 +341,7 @@ function filloSolve(w, h, givens, limit = 2, budget = Infinity) {
     for (;;) {
       let best = -1, bestVals = null;
       const singles = [];
+      e.label();
       for (let i = 0; i < N; i++) {
         if (val[i]) continue;
         if (++work > budget) { aborted = true; undo(); return; }
@@ -338,6 +381,7 @@ function filloRounds(w, h, givens) {
   const round = new Array(e.N).fill(0).map((_, i) => (givens[i] ? 0 : Infinity));
   for (let r = 1; r <= 30; r++) {
     const fix = [];
+    e.label();
     for (let i = 0; i < e.N; i++) {
       if (e.val[i]) continue;
       const vs = e.cands(i);
@@ -365,7 +409,8 @@ function drawFillo(cfg, givens, star, reg) {
  * Fillomino. Squares with the same number that touch make a shape with that many squares; which number
  * goes in the star? Knobs: 1-2 = shapes drawn, count the star's shape (3x3, 4x3); 3-5 = no shapes drawn,
  * many numbers given (4x4, 5x5); 6-10 = as few numbers as keep one solution, 5x5 to 7x7, shapes up to 7,
- * and the star's number needs 2 to 4 rounds of "only one number fits" reasoning (or more).
+ * and the star's number needs 2 to 4 rounds of "only one number fits" reasoning (or more). Standard rules:
+ * a shape may show none of its numbers, and uniqueness is proved under those rules.
  */
 function generateFillomino(rng, level) {
   const cfg = FILLO[level - 1];
@@ -395,18 +440,18 @@ function generateFillomino(rng, level) {
       }
     } else {
       givens = sol.slice();
-      const left = new Array(sizes.length).fill(0);
-      reg.forEach((r) => { left[r]++; });
       let count = N;
       const stopAt = Math.ceil(cfg.keep * N);
       for (const i of rng.shuffle([...Array(N).keys()])) {
         if (count <= stopAt) break;
-        if (left[reg[i]] <= 1) continue;
         givens[i] = 0;
         // A number that the cells around it force right back is safe to remove without a full search.
-        const forced = filloEngine(w, h, givens).cands(i).length === 1;
-        const r = forced ? { count: 1, aborted: false } : filloSolve(w, h, givens, 2, 500);
-        if (r.count === 1 && !r.aborted) { count--; left[reg[i]]--; } else givens[i] = sol[i];
+        const eng = filloEngine(w, h, givens);
+        eng.label();
+        const forced = eng.cands(i).length === 1;
+        const r = forced ? { count: 1, aborted: false } : filloSolve(w, h, givens, 2, 200);
+        if (r.count === 1 && !r.aborted) count--;
+        else givens[i] = sol[i];
       }
       const rounds = filloRounds(w, h, givens);
       const empties = [...Array(N).keys()].filter((i) => !givens[i]);
@@ -427,8 +472,8 @@ function generateFillomino(rng, level) {
       explanation = `The star's shape has ${plural(ans, 'square')}, so every square in it gets ${ans}.`;
     } else {
       prompt = level <= 5
-        ? 'Touching squares with the same number make a shape, and the shape has as many squares as that number. Every shape already shows at least one of its numbers. Which number goes in the star?'
-        : 'Fill every square with a number: touching equal numbers form a shape of exactly that many squares, and every shape shows at least one of its numbers. Which number goes in the star?';
+        ? 'Touching squares with the same number make a shape, and the shape has as many squares as that number. A shape may show none of its numbers. Which number goes in the star?'
+        : 'Fill every square with a number: touching equal numbers form a shape of exactly that many squares. A shape may show none of its numbers. Which number goes in the star?';
       hint = level <= 5
         ? 'A shape is finished when it has as many squares as its number. Grow the shapes that can only grow one way.'
         : 'Look for a shape that is too small and has only one way to grow. Two shapes with the same number can never touch.';
@@ -952,10 +997,10 @@ const HIVE = [
   { shape: 2, keep: 0.55, opts: 4 },
   { shape: 2, keep: 0.4, opts: 4 },
   { blob: 22, keep: 0, depth: 2, opts: 4 },
-  { shape: 2, keep: 0, depth: 2, opts: 5 },
-  { blob: 28, keep: 0, depth: 2, opts: 5 },
-  { shape: 3, keep: 0, depth: 3, opts: 5 },
-  { shape: 3, keep: 0, depth: 4, opts: 6 },
+  { shape: 2, keep: 0, depth: 2, opts: 4 },
+  { blob: 28, keep: 0, depth: 2, opts: 4 },
+  { shape: 3, keep: 0, depth: 3, opts: 4 },
+  { shape: 3, keep: 0, depth: 4, opts: 4 },
 ];
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 
@@ -1119,6 +1164,13 @@ function generateHive(rng, level) {
     if (!pool.length) pool = empties;
     // Prefer a star that is not simply 1 at the upper levels.
     if (level >= 6 && pool.some((i) => sol[i] > 1)) pool = pool.filter((i) => sol[i] > 1);
+    // Spread the answers: first pick a number among those the pool offers, then a star holding it. Bigger
+    // answers are rarer in a hive, so without this the answer would nearly always sit low among the options.
+    if (level >= 4) {
+      const have = [...new Set(pool.map((i) => sol[i]))];
+      const want = rng.pick(have.some((v) => v >= 3) && rng.chance(0.6) ? have.filter((v) => v >= 3) : have);
+      pool = pool.filter((i) => sol[i] === want);
+    }
     const star = rng.pick(pool);
     const ans = sol[star];
     const vals = pickNumbers(rng, ans, Array.from({ length: Math.max(maxV + 1, cfg.opts) }, (_, k) => k + 1), cfg.opts);
@@ -1373,14 +1425,16 @@ function generateLink(rng, level) {
       if (!hard.length && attempt < 150) continue;
       if (hard.length) pool = hard;
     }
+    if (cfg.deep) {
+      // Prefer a star whose color is not one of the endpoints right next to it.
+      const nb = neighbors(w, h);
+      const far = pool.filter((i) => !nb[i].some((j) => ends[own[i]].includes(j)));
+      if (!far.length && attempt < 150) continue;
+      if (far.length) pool = far;
+    }
     if (!pool.length) continue;
     const star = rng.pick(pool);
     const right = own[star];
-    if (cfg.deep && attempt < 150) {
-      // Prefer a star whose color is not one of the endpoints right next to it.
-      const nb = neighbors(w, h);
-      if (nb[star].some((j) => ends[right].includes(j))) continue;
-    }
     const sx = star % w, sy = Math.floor(star / w);
     const distTo = (k) => Math.min(...pieces[k].map((c) => Math.abs((c % w) - sx) + Math.abs(Math.floor(c / w) - sy)));
     const wrong = [...Array(K).keys()].filter((k) => k !== right).map((k) => ({ k, d: distTo(k) + rng.float() })).sort((a, b) => a.d - b.d).slice(0, cfg.opts - 1).map((o) => o.k);
@@ -1594,7 +1648,7 @@ const STROKE = [
   { mode: 'pick', cols: 3, rows: 3, E: [7, 9], opts: 4 },
   { mode: 'pick', cols: 3, rows: 3, E: [8, 10], opts: 4, sameE: true },
   { mode: 'pick', cols: 4, rows: 3, E: [9, 11], opts: 4, sameE: true, four: true },
-  { mode: 'start', cols: 3, rows: 3, E: [8, 10], opts: 3 },
+  { mode: 'start', cols: 3, rows: 3, E: [8, 10], opts: 4 },
   { mode: 'start', cols: 4, rows: 3, E: [10, 12], opts: 4, deg3: true },
   { mode: 'strokes', cols: 4, rows: 3, E: [10, 13], opts: 4 },
   { mode: 'strokes', cols: 4, rows: 4, E: [13, 16], opts: 5 },
@@ -1746,8 +1800,8 @@ const MAP = [
   { w: 5, h: 4, R: 7, k: 3, keep: 0.5 },
   { w: 5, h: 5, R: 8, k: 3, keep: 0 },
   { w: 6, h: 5, R: 9, k: 3, keep: 0, depth: 2, chroma: 0.3 },
-  { w: 6, h: 6, R: 10, k: 3, keep: 0, depth: 2, chroma: 0.3 },
-  { w: 6, h: 6, R: 11, k: 3, keep: 0, depth: 3, chroma: 0.3 },
+  { w: 6, h: 6, R: 10, k: 4, keep: 0, depth: 2, chroma: 0.3 },
+  { w: 6, h: 6, R: 11, k: 4, keep: 0, depth: 3, chroma: 0.3 },
   { w: 7, h: 6, R: 12, k: 4, keep: 0, depth: 2, chroma: 0.3 },
   { w: 7, h: 7, R: 14, k: 4, keep: 0, depth: 3, chroma: 0.3 },
   { w: 8, h: 7, R: 16, k: 4, keep: 0, depth: 3, chroma: 0.3 },
@@ -1848,7 +1902,7 @@ function innerCell(w, h, owner, r) {
 /**
  * Color the map. Touching regions (sharing a side) must get different colors. Knobs: 1-3 = small maps with 3
  * colors, most regions colored, the star's color forced by its neighbors; 4-10 = bigger maps (up to 16
- * regions) with as few colors given as keep one coloring, 4 colors from level 8, and the star needing 2 to 3
+ * regions) with as few colors given as keep one coloring, 4 colors from level 6, and the star needing 2 to 3
  * rounds of "only one color fits"; from level 5, some puzzles ask for the fewest colors the map needs.
  */
 function generateMap(rng, level) {
@@ -1860,8 +1914,7 @@ function generateMap(rng, level) {
     if (cfg.chroma && rng.chance(cfg.chroma)) {
       let chi = 1;
       while (!mapSolve(adj, chi, new Array(R).fill(-1), 1).count) chi++;
-      const opts = level >= 8 ? [2, 3, 4, 5, 6] : [2, 3, 4, 5];
-      const { options, answer } = numberOpts(opts, chi);
+      const { options, answer } = numberOpts(pickNumbers(rng, chi, [1, 2, 3, 4, 5, 6], 4), chi);
       const g = geom(w, h, 330, 60);
       const s = gridBase(g, () => CELL, false) + borders(g, (a, b) => owner[a] === owner[b], 3.5);
       return {
