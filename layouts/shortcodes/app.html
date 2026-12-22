@@ -1,0 +1,27 @@
+{{- /*
+  Embed an interactive app from static/ in an iframe whose height follows the app.
+  The app posts { type: <message>, height: <px> } to its parent; only messages from this iframe resize it.
+  Params: src (required), title (iframe title for screen readers), height (starting height in px, default 720),
+  message (message type to listen for, default "nsl-app-height").
+*/ -}}
+{{- $src := .Get "src" -}}
+{{- $title := .Get "title" | default "Embedded app" -}}
+{{- $height := .Get "height" | default "720" -}}
+{{- $message := .Get "message" | default "nsl-app-height" -}}
+{{- $id := printf "app-embed-%d" .Ordinal -}}
+<div class="app-embed" style="width: 100%;">
+  <iframe id="{{ $id }}" src="{{ $src }}" title="{{ $title }}" loading="lazy"
+    style="border: none; display: block; width: 100%; height: {{ $height }}px;"></iframe>
+</div>
+<script>
+  (function () {
+    var frame = document.getElementById({{ $id }});
+    window.addEventListener('message', function (e) {
+      if (!frame || e.source !== frame.contentWindow) return;
+      var d = e.data;
+      if (d && d.type === {{ $message }} && typeof d.height === 'number' && d.height > 0) {
+        frame.style.height = Math.ceil(d.height) + 'px';
+      }
+    });
+  })();
+</script>
