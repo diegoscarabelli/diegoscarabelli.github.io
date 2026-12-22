@@ -1,6 +1,7 @@
 // Patterns and series family: color patterns, number series and picture series.
 // Each type has a model builder (pure data, exported for the tests) and a renderer that turns the model into a puzzle.
 import { svg, shape, text, rect, arrow, line, questionBox, numberOption, col, regPoints, COLORS, INK, SUB, PAPER, LINE } from '../core/draw.js';
+import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEF';
 const mod = (a, m) => ((a % m) + m) % m;
@@ -928,7 +929,7 @@ export function renderPictureSeries(m) {
 
 // ---------------------------------------------------------------------------------------------
 
-export default [
+export default withHiddenModels([
   {
     id: 'color_patterns',
     name: 'Color patterns',
@@ -967,4 +968,4 @@ export default [
      */
     generate: (rng, level) => renderPictureSeries(pictureSeriesModel(rng, level)),
   },
-];
+]);

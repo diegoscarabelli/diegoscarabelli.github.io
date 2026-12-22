@@ -2,6 +2,7 @@
 // algorithms, paths and graphs, plus Beast Academy style mazes. Every answer is proved by a search
 // (breadth-first search, a robot simulation or Dijkstra) before the puzzle is returned.
 import { svg, shape, text, line, rect, arrow, col, esc, INK, SUB, PAPER, CELL, LINE, ACCENT, wordOption, numberOption } from '../core/draw.js';
+import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 const DX = [0, 1, 0, -1];
@@ -1117,8 +1118,8 @@ function generateRoute(rng, level) {
   return graphRoutePuzzle(rng, level);
 }
 
-export default [
+export default withHiddenModels([
   { id: 'mazes', name: 'Mazes', family: 'paths', generate: generateMazes },
   { id: 'robot_programs', name: 'Robot programs', family: 'paths', generate: generateRobot },
   { id: 'shortest_route', name: 'Shortest route', family: 'paths', generate: generateRoute },
-];
+]);

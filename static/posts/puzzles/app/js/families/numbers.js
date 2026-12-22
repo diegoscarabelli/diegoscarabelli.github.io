@@ -2,6 +2,7 @@
 // Every generator keeps its model in `data` so the tests can solve each puzzle again on their own.
 
 import { svg, shape, text, line, rect, numberOption, col, INK, SUB, CELL, ACCENT } from '../core/draw.js';
+import { withHiddenModels } from '../core/hidden.js';
 
 const FAMILY = 'numbers';
 const LETTERS = 'ABCDEF';
@@ -1076,9 +1077,9 @@ export function specialOpposites(views, x) {
   return out;
 }
 
-export default [
+export default withHiddenModels([
   { id: 'shape_equations', name: 'Shape equations', family: FAMILY, generate: genShapeEquations },
   { id: 'balance_scales', name: 'Balance scales', family: FAMILY, generate: genBalanceScales },
   { id: 'counting', name: 'Counting', family: FAMILY, generate: genCounting },
   { id: 'dice', name: 'Dice', family: FAMILY, generate: genDice },
-];
+]);

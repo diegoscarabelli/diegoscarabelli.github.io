@@ -9,6 +9,7 @@
 // and groupCheck); otherwise it is built again with the same seed stream.
 
 import { svg, shape, paint, col, regPoints, cells, rect, INK, SUB, PAPER_LINE } from '../core/draw.js';
+import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEF';
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -606,7 +607,7 @@ export function buildGroup(rng, level) {
   throw new Error(`groups_and_rules: could not build a level ${level} puzzle`);
 }
 
-export default [
+export default withHiddenModels([
   {
     id: 'odd_one_out',
     name: 'Odd one out',
@@ -630,7 +631,7 @@ export default [
      */
     generate: (rng, level) => buildGroup(rng, level).puzzle,
   },
-];
+]);
 
 // Exposed for tests.
 export const _internal = { PIECES, SYM_PIECES, ASYM_PIECES, SIDES, TEMPLATES: { single: SINGLE, nest: NEST, polydots: POLYDOTS, fold: FOLD, pair: PAIR }, col };

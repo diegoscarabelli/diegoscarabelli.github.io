@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sweep, deterministic, answerSpread } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
+import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import grids from '../../static/posts/puzzles/app/js/families/grids.js';
 
 const type = (id) => grids.find((t) => t.id === id);
@@ -124,6 +125,15 @@ function lineRuleHolds(id, lines) {
   return ks.every((k) => !Number.isNaN(k)) && allEqual(ks);
 }
 
+/** Line length each fixed-arity rule needs (other rules take any length of 3 or more). */
+const ARITY = {
+  div: 3, dsum: 3, a2b: 3, ab2: 3, mula: 3, mulpa: 3, mulb: 3, sqa: 3, sqs: 3, ddiff: 3, mss: 3, mas: 3,
+  abmc: 4, abpc: 4, apbc: 4, ambc: 4, abc: 4,
+};
+
+/** Length of the lines a rule runs along (rows for row rules, columns for column rules). */
+const lineLength = (m) => (m.orient === 'row' ? m.grid[0].length : m.grid.length);
+
 /** Simple rules a player might try, along rows and columns. */
 const SIMPLE = ['add', 'sub', 'mul', 'sumconst', 'stepk'];
 
@@ -164,6 +174,7 @@ function checkNumberGrid(p, level, seed) {
     assert.deepEqual(ok.map((f, i) => (f ? i : -1)).filter((i) => i >= 0), [p.answer], `${tag}: magic options that fit ${ok}`);
     return;
   }
+  if (ARITY[m.ruleId]) assert.equal(lineLength(m), ARITY[m.ruleId], `${tag}: rule ${m.ruleId} on ${m.orient}s of the wrong length`);
   m.options.forEach((x, i) => {
     const g = plug(x);
     if (i === p.answer) {
@@ -180,6 +191,32 @@ function checkNumberGrid(p, level, seed) {
 
 test('number_grids: valid at every level, one provable answer', () => {
   sweep(type('number_grids'), { perLevel: 200, check: checkNumberGrid });
+});
+
+test('number_grids: line length always matches the rule arity, rows and columns', () => {
+  const seen = new Set();
+  for (let level = 6; level <= 10; level++) {
+    for (let i = 0; i < 400; i++) {
+      const m = type('number_grids').generate(makeRng(level * 7919 + i), level).model;
+      if (m.kind === 'magic' || !ARITY[m.ruleId]) continue;
+      seen.add(`${ARITY[m.ruleId]}-${m.orient}`);
+      assert.equal(lineLength(m), ARITY[m.ruleId], `level ${level} seed ${level * 7919 + i}: rule ${m.ruleId} along ${m.orient}s`);
+    }
+  }
+  for (const k of ['3-row', '3-col', '4-row', '4-col']) assert.ok(seen.has(k), `no ${k} grid was generated`);
+});
+
+test('number_grids: valid at high seeds (from 1e6, 300 per level), including past failures', () => {
+  const t = type('number_grids');
+  for (const [level, seed] of [[8, 1800766], [9, 5900238]]) checkNumberGrid(t.generate(makeRng(seed), level), level, seed);
+  for (let level = 1; level <= 10; level++) {
+    for (let i = 0; i < 300; i++) {
+      const seed = 1e6 + level * 100003 + i;
+      const p = t.generate(makeRng(seed), level);
+      assert.deepEqual(problems(p), [], `level ${level} seed ${seed}`);
+      checkNumberGrid(p, level, seed);
+    }
+  }
 });
 
 // ----- analogies -----

@@ -706,6 +706,12 @@ function magicPropagate(cells) {
   return { cells: v, round, S };
 }
 
+/** Grid size for a fixed-arity rule: four lines, each as long as the rule's arity, along the rule's direction. */
+function ngShape(id, orient) {
+  const len = NG_BY_ID[id].arity;
+  return orient === 'row' ? { R: 4, C: len, orient } : { R: len, C: 4, orient };
+}
+
 /** Number grid level knobs. */
 function ngConfig(rng, level) {
   const pick = rng.pick;
@@ -733,20 +739,19 @@ function ngConfig(rng, level) {
     case 8: {
       if (rng.chance(0.3)) return { magic: true, extra: 2, minRound: 1, m: 6, e: rng.int(6, 15) };
       const id = pick(['dsum', 'a2b', 'ab2', 'mula', 'mulpa', 'sqa', 'abmc', 'abpc']);
-      const four = ['abmc', 'abpc'].includes(id);
-      return { R: 4, C: four ? 4 : 3, id, orient: pick(['row', 'col']), lv: { f: four ? 9 : 9 }, m: 6 };
+      return { ...ngShape(id, pick(['row', 'col'])), id, lv: { f: 9 }, m: 6 };
     }
     case 9: {
       if (rng.chance(0.3)) return { magic: true, extra: 3, minRound: 2, m: 6, e: rng.int(10, 25) };
       const id = pick(['dsum', 'a2b', 'ab2', 'mula', 'mulpa', 'mulb', 'sqa', 'ddiff', 'apbc', 'ambc', 'abmc']);
-      const four = ['apbc', 'ambc', 'abmc'].includes(id);
-      return { R: 4, C: four ? 4 : 3, id, orient: pick(['row', 'col']), lv: { f: four ? 9 : 12 }, holeAnywhere: true, m: 6 };
+      const four = NG_BY_ID[id].arity === 4;
+      return { ...ngShape(id, pick(['row', 'col'])), id, lv: { f: four ? 9 : 12 }, holeAnywhere: true, m: 6 };
     }
     default: {
       if (rng.chance(0.3)) return { magic: true, extra: 4, minRound: 2, m: 6, e: rng.int(15, 40) };
       const id = pick(['mss', 'mas', 'sqs', 'ddiff', 'sqa', 'mulb', 'apbc', 'ambc']);
-      const four = ['apbc', 'ambc'].includes(id);
-      return { R: 4, C: four ? 4 : 3, id, orient: pick(['row', 'col']), lv: { f: four ? 12 : 15, lo: 3 }, holeEarly: true, m: 6 };
+      const four = NG_BY_ID[id].arity === 4;
+      return { ...ngShape(id, pick(['row', 'col'])), id, lv: { f: four ? 12 : 15, lo: 3 }, holeEarly: true, m: 6 };
     }
   }
 }
@@ -830,7 +835,7 @@ function generateMagic(rng, cfg) {
  * 5: adds subtraction and "sum plus k"; numbers to 50.
  * 6: multiplication, division, times-k rows, equal sums; 5 options.
  * 7: 4x4 grids (a + b + c = d, a + b - c = d, equal sums, steps) or a * b + k.
- * 8-10: two-step rules on 4x3 or 4x4 grids (2(a + b), a * b - a, a * a + b, (a + b) * c and harder), the gap
+ * 8-10: two-step rules on four rows (or columns) of 3 or 4 numbers (2(a + b), a * b - a, a * a + b, (a + b) * c and harder), the gap
  *   anywhere and at 10 in the first columns, or magic squares with more blanks; 6 options.
  * Every puzzle is checked against a library of rules (rows and columns): only the answer fits any of them.
  */
@@ -842,6 +847,8 @@ function generateNumberGrid(rng, level) {
     // Build rows along the rule's direction, then turn the grid for column rules.
     const len = orient === 'row' ? cfg.C : cfg.R;
     const cnt = orient === 'row' ? cfg.R : cfg.C;
+    const arity = NG_BY_ID[id].arity;
+    if (arity && len !== arity) throw new Error(`number grid rule ${id} needs lines of ${arity}, not ${len}`);
     if (id === 'sumconst') cfg.lv.S = cfg.lv.S ?? 20;
     const rows = makeRows(rng, id, cnt, len, cfg.lv);
     if (!rows) continue;

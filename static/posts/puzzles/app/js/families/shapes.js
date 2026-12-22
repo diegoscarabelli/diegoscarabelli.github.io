@@ -3,6 +3,7 @@
 // option from a typical mistake. Each puzzle also carries `meta` (the model behind the stem and every
 // option) so the tests can prove, with their own solver, that exactly one option is right.
 import { svg, col, paint, regPoints, starPoints, text, COLORS, INK, SUB, PAPER, PAPER_LINE, HOLE, ACCENT } from '../core/draw.js';
+import { withHiddenModels } from '../core/hidden.js';
 
 const FAMILY = 'shapes';
 const LETTERS = 'ABCDEF';
@@ -40,6 +41,12 @@ function pickDistinct(rng, groups, k, accepted, same) {
     }
   }
   return out;
+}
+
+/** Join phrases as "a, b or c". */
+function listOr(ws) {
+  if (ws.length <= 1) return ws.join('');
+  return `${ws.slice(0, -1).join(', ')} or ${ws[ws.length - 1]}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -162,6 +169,14 @@ const TURN_WORDS = ['', 'a quarter turn clockwise', 'a half turn', 'a quarter tu
  * shapes with one cell moved. L8-10: two-color cells, where colors turn with the shape, plus a
  * "colors in the wrong place" option. The shape is always chiral, so a mirror image is never a turn.
  */
+/** How a wrong turned-shape option differs from the shape, in the explanation's words. */
+const WHY_WORDS = [
+  ['mirror', 'are mirror images'],
+  ['moved', 'have a moved cell'],
+  ['different', 'are a different shape'],
+  ['colors', 'have colors in the wrong place'],
+];
+
 function genTurned(rng, level) {
   const n = byLevel([4, 4, 5, 5, 6, 6, 7, 7, 8, 9], level);
   const k = byLevel([3, 3, 4, 4, 5, 5, 5, 6, 6, 6], level);
@@ -223,7 +238,7 @@ function genTurned(rng, level) {
     stem,
     items,
     hint: kid ? 'Pretend to turn the shape with your hand. You cannot flip it over.' : 'Pick one special corner or cell and follow it as you turn. A mirror image never matches by turning.',
-    explain: (L) => `Option ${L} is the shape turned ${TURN_WORDS[answerTurn]}. The other options are mirror images, have a moved cell${twoColor ? ', or have colors in the wrong place' : ''}.`,
+    explain: (L) => `Option ${L} is the shape turned ${TURN_WORDS[answerTurn]}. The other options ${listOr(WHY_WORDS.filter(([why]) => wrong.some((w) => w.why === why)).map(([, words]) => words))}.`,
     meta: { stem: base },
   });
 }
@@ -1156,11 +1171,11 @@ function genTwoPieces(rng, level) {
   });
 }
 
-export default [
+export default withHiddenModels([
   { id: 'turned_shapes', name: 'Turned shapes', family: FAMILY, generate: genTurned },
   { id: 'mirror_images', name: 'Mirror images', family: FAMILY, generate: genMirror },
   { id: 'paper_folding', name: 'Paper folding', family: FAMILY, generate: genPaper },
   { id: 'cube_nets', name: 'Cube nets', family: FAMILY, generate: genCube },
   { id: 'shadows', name: 'Shadows', family: FAMILY, generate: genShadow },
   { id: 'two_pieces', name: 'Two pieces', family: FAMILY, generate: genTwoPieces },
-];
+]);

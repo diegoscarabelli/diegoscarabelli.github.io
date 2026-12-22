@@ -32,6 +32,8 @@ const state = {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const triesFor = (level) => (level <= 3 ? 3 : 2);
+/** Tries for one puzzle: always fewer than its options, so a player can never reach the answer by elimination. */
+const allowedTries = (level, nOptions) => Math.max(1, Math.min(triesFor(level), nOptions - 1));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function announce(msg) {
@@ -386,7 +388,7 @@ function newPuzzle({ fromSettings = false } = {}) {
   const { type: sel, level } = state.settings;
   const made = makePuzzle(sel, level);
   state.current = made
-    ? { ...made, selection: sel, selected: null, wrong: new Set(), triesLeft: triesFor(level), done: false, sheet: null, note: false }
+    ? { ...made, selection: sel, selected: null, wrong: new Set(), triesLeft: allowedTries(level, made.puzzle.options.length), done: false, sheet: null, note: false }
     : null;
   renderQuestion();
   updateHeader();
@@ -566,7 +568,10 @@ root.addEventListener('input', (e) => {
   if (barLabel) barLabel.textContent = String(level);
 });
 
-/** Settings are saved at once; in free play a change also replaces the current puzzle (not counted). */
+/**
+ * Settings are saved at once. In free play a change also replaces the current puzzle: a puzzle with a wrong try
+ * already made counts as wrong, one with no tries yet is not counted.
+ */
 root.addEventListener('change', (e) => {
   const el = e.target;
   const key = el.dataset.setting;
@@ -579,7 +584,14 @@ root.addEventListener('change', (e) => {
     if (note) note.textContent = MODE_NOTES[state.settings.mode];
   }
   saveSettings();
-  if (state.screen === 'puzzle' && state.session.mode === 'free' && key !== 'mode') newPuzzle({ fromSettings: true });
+  if (state.screen === 'puzzle' && state.session.mode === 'free' && key !== 'mode') {
+    const c = state.current;
+    if (c && !c.done && c.wrong.size > 0) {
+      c.done = true;
+      record('wrong');
+    }
+    newPuzzle({ fromSettings: true });
+  }
 });
 
 // Keyboard: 1-6 select, Enter check or next, H hint, S skip, Escape close the sheet.

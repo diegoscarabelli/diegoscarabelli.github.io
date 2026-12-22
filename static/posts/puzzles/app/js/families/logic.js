@@ -4,6 +4,7 @@
 // so the tests can check the answer with their own solver.
 
 import { svg, shape, text, line, rect, esc, col, wordOption, numberOption, COLORS, INK, SUB, CELL, LINE, ACCENT } from '../core/draw.js';
+import { withHiddenModels } from '../core/hidden.js';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -968,8 +969,8 @@ function negateClue(cl) {
   return { k: 'nor', p: cl.p, c: cl.c, v1: cl.v1, v2: cl.v2 };
 }
 
-export default [
+export default withHiddenModels([
   { id: 'positions_and_clues', name: 'Positions and clues', family: 'logic', generate: generatePositions },
   { id: 'mini_sudoku', name: 'Mini sudoku', family: 'logic', generate: generateSudoku },
   { id: 'logic_grids', name: 'Logic grids', family: 'logic', generate: generateLogicGrid },
-];
+]);
