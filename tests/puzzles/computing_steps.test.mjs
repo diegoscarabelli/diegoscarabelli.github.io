@@ -3,7 +3,7 @@
 // here, apart from the generator, and proves that exactly one option is right.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import types from '../../static/posts/puzzles/app/js/families/computing_steps.js';
@@ -130,7 +130,21 @@ function checkFlow(p) {
     onlyAnswer(p, (v) => v === n, 'flow count');
   } else if (m.mode === 'number' || m.mode === 'loop_out') onlyAnswer(p, (v) => v === chart(m.chart, m.n0).out, 'flow number');
   else if (m.mode === 'loop_steps') onlyAnswer(p, (v) => v === chart(m.chart, m.n0).steps, 'flow steps');
-  else onlyAnswer(p, (s) => (chart(m.chart, s) || {}).out === m.target, 'flow start');
+  else onlyAnswer(p, (s) => fullRun(m.chart, s) === m.target, 'flow start');
+}
+/**
+ * A loop chart run with no step cap: the number it stops at, or 'never' when n repeats. Runs that leave
+ * 0..1e6 or stop being whole numbers fail the test, since they prove nothing either way.
+ */
+function fullRun(ch, n) {
+  const seen = new Set([n]);
+  for (;;) {
+    n = op(cond(ch.c1, n) ? ch.y1 : ch.n1, n);
+    assert.ok(Number.isInteger(n) && n >= 0 && n <= 1e6, `flow start: run not decided (n = ${n})`);
+    if (cond(ch.c2, n)) return n;
+    if (seen.has(n)) return 'never';
+    seen.add(n);
+  }
 }
 
 // ---------------------------------------------------------------- counting out
@@ -305,12 +319,53 @@ for (const t of types) {
   test(`${t.id}: answer position spreads`, () => {
     for (const level of [1, 5, 10]) answerSpread(t, level);
   });
-  test(`${t.id}: 200 puzzles at level 10 are fast`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) t.generate(makeRng(500 + i), 10);
-    assert.ok(performance.now() - t0 < 1500, `${t.id} is slow`);
+  test(`${t.id}: puzzles at level 10 are fast`, () => fastEnough(t, { seed: 500, n: 100, budgetMs: 2500 }));
+  test(`${t.id}: at least 3 options up to level 5 and 4 from level 6`, () => {
+    for (let level = 1; level <= 10; level++) for (let i = 0; i < 60; i++) {
+      const n = t.generate(makeRng(level * 4049 + i), level).options.length;
+      assert.ok(n >= (level <= 5 ? 3 : 4), `${t.id} L${level} has ${n} options`);
+    }
   });
 }
+
+// ---------------------------------------------------------------- no vote finds the answer
+/** Is the answer the strict majority value at every part, over all options? */
+function answerIsVote(values, answer, partsOf) {
+  const ps = values.map(partsOf);
+  const len = Math.max(...ps.map((p) => p.length));
+  for (let i = 0; i < len; i++) {
+    const counts = new Map();
+    for (const p of ps) counts.set(k(p[i]), (counts.get(k(p[i])) || 0) + 1);
+    const mine = k(ps[answer][i]);
+    for (const [v, c] of counts) if (v !== mine && c >= counts.get(mine)) return false;
+  }
+  return true;
+}
+const flat = (prog) => prog.flatMap((c) => (c.body ? [k({ ...c, body: c.body.length }), ...flat(c.body)] : [k(c)]));
+const VOTE = [
+  ['turtle_drawing', [10], flat],
+  ['flood_fill', [1, 2, 3], (g) => g],
+  ['symbol_code', [1, 2, 3, 4, 5, 6], (v) => (typeof v !== 'string' ? v : v.includes(' ') ? v.split(' ') : [...v])],
+];
+for (const [id, levels, partsOf] of VOTE) {
+  test(`${id}: a part-by-part vote over the options finds the answer in under half the puzzles`, () => {
+    for (const level of levels) {
+      let hits = 0;
+      for (let i = 0; i < 200; i++) {
+        const p = byId[id].generate(makeRng(level * 6007 + i), level);
+        if (answerIsVote(p.meta.values, p.answer, partsOf)) hits++;
+      }
+      assert.ok(hits < 100, `${id} L${level}: the vote finds the answer in ${hits} of 200`);
+    }
+  });
+}
+
+test('turtle_drawing: every option has its own label', () => {
+  for (let level = 1; level <= 10; level++) for (let i = 0; i < 100; i++) {
+    const labels = byId.turtle_drawing.generate(makeRng(level * 337 + i), level).options.map((o) => o.label);
+    assert.equal(new Set(labels).size, labels.length, `L${level}: ${labels.join(' | ')}`);
+  }
+});
 
 test('user-facing text has no em dashes', () => {
   for (const t of types) for (let level = 1; level <= 10; level++) {

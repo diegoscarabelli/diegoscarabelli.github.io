@@ -3,8 +3,9 @@
 // binary cards and lights and switches. Levels 1 to 3 use simple picture versions (Bebras has
 // nothing for ages 4 to 5). Every answer comes from a simulation of the rule, and each puzzle
 // carries `meta` (plain data, hidden from the app) so the tests can check it with their own simulator.
-import { svg, shape, text, line, rect, arrow, col, plural, INK, SUB, CELL, LINE, ACCENT, HOLE, PAPER, wordOption, numberOption } from '../core/draw.js';
+import { svg, shape, text, line, rect, arrow, col, plural, INK, SUB, CELL, LINE, ACCENT, HOLE, PAPER_LINE, wordOption, numberOption } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -32,11 +33,59 @@ function pickWrong(answer, cands, k, keyOf = key) {
   return out;
 }
 
+/**
+ * Is the answer the strict per-part majority of the options? When every wrong option changes one
+ * part of the answer, it is, and the answer can be found by a vote without solving (the I-RAVEN flaw).
+ */
+function answerIsMajority(values, answer, partsOf) {
+  const ps = values.map(partsOf);
+  const len = Math.max(...ps.map((p) => p.length));
+  for (let i = 0; i < len; i++) {
+    const counts = new Map();
+    for (const p of ps) counts.set(key(p[i]), (counts.get(key(p[i])) || 0) + 1);
+    const mine = key(ps[answer][i]);
+    for (const [v, n] of counts) if (v !== mine && n >= counts.get(mine)) return false;
+  }
+  return true;
+}
+
+/**
+ * k wrong values built as a tree: a root one slip from the answer, some children one more slip from
+ * the root, and the rest single slips from the answer. The root's change is then shared by at least as
+ * many options as the answer's value, so no vote over the parts finds the answer. `slips(v)` lists
+ * values one slip from v; `ok(v)` says a value may be shown as wrong. Returns null when no such set is found.
+ */
+function treeWrong(rng, ans, slips, k, { keyOf = key, partsOf, ok = () => true } = {}) {
+  const ak = keyOf(ans);
+  const fine = (v) => keyOf(v) !== ak && ok(v);
+  const first = rng.shuffle(slips(ans)).filter(fine);
+  const tried = new Set();
+  for (const root of first.slice(0, 12)) {
+    if (tried.has(keyOf(root))) continue;
+    tried.add(keyOf(root));
+    const seen = new Set([ak, keyOf(root)]);
+    const out = [root];
+    const take = (list, n) => {
+      for (const v of list) {
+        if (out.length >= n) break;
+        if (seen.has(keyOf(v)) || !fine(v)) continue;
+        seen.add(keyOf(v));
+        out.push(v);
+      }
+    };
+    take(rng.shuffle(slips(root)), 1 + rng.int(Math.ceil((k - 1) / 2), k - 1));
+    take(first, k);
+    if (out.length < k) continue;
+    const vals = [ans, ...out];
+    if (!answerIsMajority(vals, 0, partsOf)) return out;
+  }
+  return null;
+}
+
 /** Number options: the answer and wrong numbers (named mistakes first, then near numbers). */
 function numberChoices(rng, answer, named, k, min = 0) {
-  const near = rng.shuffle([1, -1, 2, -2, 3, -3, 4]).map((d) => answer + d);
-  const cands = [...named, ...near].filter((v) => Number.isInteger(v) && v >= min).map((v) => ({ value: v }));
-  const wrong = pickWrong(answer, cands, k);
+  // The count of wrong numbers below the answer is random, so its place in size order gives nothing away.
+  const wrong = numberDistractors(rng, answer, named, k + 1, { min }).map((v) => ({ value: v }));
   const items = [{ value: answer, correct: true }, ...wrong].map((o) => ({ ...o, html: numberOption(o.value), label: String(o.value) }));
   return finish(rng, items);
 }
@@ -520,6 +569,23 @@ function turtleMutants(prog, square = false) {
   return res;
 }
 
+/**
+ * A drawing in words for screen readers: its lines, its size and where the pen stops. Two different
+ * drawings of one puzzle are never given the same words (the generator skips a picture whose words repeat).
+ */
+function turtleWords(r) {
+  const num = (v) => String(Math.round(Math.abs(v) * 10) / 10);
+  const w = r.maxX - r.minX, h = r.maxY - r.minY;
+  const [ex, ey] = r.end;
+  const at = Math.abs(ex) < 0.05 && Math.abs(ey) < 0.05
+    ? 'ends at the start'
+    : `ends ${[Math.abs(ex) >= 0.05 ? `${num(ex)} ${ex > 0 ? 'right' : 'left'}` : '', Math.abs(ey) >= 0.05 ? `${num(ey)} ${ey > 0 ? 'down' : 'up'}` : ''].filter(Boolean).join(' and ')} from the start`;
+  return `${plural(r.segCount, 'unit line')}, ${num(w)} wide and ${num(h)} tall, ${at}`;
+}
+
+/** A program as a flat list of command words, in order (for comparing programs part by part). */
+const progTokens = (prog) => nodesOf(prog).map((c) => `${c.t} ${c.n ?? c.a ?? c.v ?? c.k ?? ''} ${c.d ?? ''}`);
+
 /** Program as text lines (indented). */
 function progLines(prog, ind = '') {
   const out = [];
@@ -573,7 +639,7 @@ function arrowTiles(prog, ox, oy, maxW) {
     return {
       w,
       draw: (x, y) =>
-        rect(x, y, w, T, { fill: PAPER, stroke: SUB, sw: 1.5, rx: 7 }) +
+        rect(x, y, w, T, { fill: CELL, stroke: PAPER_LINE, sw: 2.5, rx: 7 }) +
         arrow(x + T / 2 - GDX[c.d] * 11, y + T / 2 - GDY[c.d] * 11, x + T / 2 + GDX[c.d] * 11, y + T / 2 + GDY[c.d] * 11, { sw: 3.5, head: 11 }) +
         text(x + T + 4, y + T / 2, c.n, { size: 19 }),
     };
@@ -709,11 +775,14 @@ function generateTurtle(rng, level) {
     const cands = rng.shuffle(turtleMutants(prog, level <= 5)).map((p) => ({ p, r: turtleRun(p) })).filter((c) => ok(c.r));
     const seen = new Set([run.key]);
     const seenText = new Set([progInline(prog)]);
+    // Pictures are told apart by their spoken description too, so every option has its own label.
+    const seenWords = new Set([turtleWords(run)]);
     const wrong = [];
     for (const c of cands) {
-      if (seen.has(c.r.key) || seenText.has(progInline(c.p))) continue;
+      if (seen.has(c.r.key) || seenText.has(progInline(c.p)) || seenWords.has(turtleWords(c.r))) continue;
       seen.add(c.r.key);
       seenText.add(progInline(c.p));
+      seenWords.add(turtleWords(c.r));
       wrong.push(c);
       if (wrong.length === k) break;
     }
@@ -721,6 +790,17 @@ function generateTurtle(rng, level) {
     const relative = level >= 4;
     const grid = level <= 5;
     if (level === 10) {
+      // Program options: wrong programs form a tree of slips, so a vote over the commands does not find the answer.
+      const tree = treeWrong(rng, prog, (p) => turtleMutants(p), k, {
+        keyOf: progInline,
+        partsOf: progTokens,
+        ok: (p) => {
+          const r = turtleRun(p);
+          return r.key !== run.key && ok(r);
+        },
+      });
+      if (!tree) continue;
+      wrong.splice(0, wrong.length, ...tree.map((p) => ({ p, r: turtleRun(p) })));
       const items = [{ p: prog, r: run, correct: true }, ...wrong].map((o) => ({ html: wordOption(progInline(o.p)), label: progInline(o.p), value: o.p, correct: !!o.correct }));
       const { options, answer, values } = finish(rng, items);
       const u = turtleUnit([run], 220, 30);
@@ -737,8 +817,8 @@ function generateTurtle(rng, level) {
     }
     const runs = [run, ...wrong.map((c) => c.r)];
     const u = turtleUnit(runs, 130, level <= 5 ? 26 : 22);
-    const pic = (r) => turtlePicture(r, u, 130, { grid, heading: relative, label: `A drawing with ${plural(r.segCount, 'unit line')}` });
-    const items = [{ p: prog, r: run, correct: true }, ...wrong].map((o) => ({ html: pic(o.r), label: `Drawing with ${plural(o.r.segCount, 'unit line')}`, value: o.p, correct: !!o.correct }));
+    const pic = (r) => turtlePicture(r, u, 130, { grid, heading: relative, label: `A drawing: ${turtleWords(r)}` });
+    const items = [{ p: prog, r: run, correct: true }, ...wrong].map((o) => ({ html: pic(o.r), label: `Drawing: ${turtleWords(o.r)}`, value: o.p, correct: !!o.correct }));
     const { options, answer, values } = finish(rng, items);
     let stemBody, w, h;
     if (!relative) {
@@ -829,7 +909,7 @@ function flowItem(rng, tree, sized) {
 
 function basketIcon(cx, cy, letter) {
   const d = `M${cx - 24} ${cy - 13}L${cx + 24} ${cy - 13}L${cx + 18} ${cy + 15}L${cx - 18} ${cy + 15}Z`;
-  return `<path d="${d}" fill="${PAPER}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` + text(cx, cy + 1, letter, { size: 18 });
+  return `<path d="${d}" fill="${CELL}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` + text(cx, cy + 1, letter, { size: 18 });
 }
 
 function questionIcon(q, cx, cy) {
@@ -958,7 +1038,7 @@ function sortingPuzzle(rng, level) {
       const n = counts[target];
       ({ options, answer, values } = numberChoices(rng, n, baskets.filter((b) => b !== target).map((b) => counts[b]), 3, 0));
       prompt = `All six shapes go through the sorting chart. How many land in basket ${target}?`;
-      explanation = `Sort each shape: ${baskets.map((b) => `${plural(counts[b], 'shape')} in ${b}`).join(', ')}. So ${n} land in basket ${target}.`;
+      explanation = `Sort each shape: ${baskets.map((b) => `${plural(counts[b], 'shape')} in ${b}`).join(', ')}. So ${plural(n, 'shape')} ${n === 1 ? 'lands' : 'land'} in basket ${target}.`;
       label = `${treeWords(tree)}. Shapes: ${rowWords(row, sized)}.`;
       extra = drawRow(row, 0, 0, 44);
       stemItem = row;
@@ -1008,6 +1088,23 @@ function runChart(ch, n0, cap = 14) {
     if (testCond(ch.c2, n)) return { out: n, steps: s, trail };
   }
   return null;
+}
+
+/**
+ * Where a loop chart really ends, with no step cap: { out } when it stops, { never: true } when n
+ * comes back to a number it had before (so it goes round for ever), null when n leaves 0..9999 or
+ * stops being a whole number (not proven either way).
+ */
+function chartEnd(ch, n0) {
+  let n = n0;
+  const seen = new Set([n]);
+  for (;;) {
+    n = doOp(testCond(ch.c1, n) ? ch.y1 : ch.n1, n);
+    if (!Number.isInteger(n) || n < 0 || n > 9999) return null;
+    if (testCond(ch.c2, n)) return { out: n };
+    if (seen.has(n)) return { never: true };
+    seen.add(n);
+  }
 }
 
 function randomChart(rng, loop) {
@@ -1100,7 +1197,7 @@ function numberChartPuzzle(rng, level) {
         answer,
         layout: 'row',
         hint: 'Answer the first question for the start number, do that box, then answer the second question for the new number.',
-        explanation: `n goes ${res.trail.join(' → ')}. So ${res.out} comes out.`,
+        explanation: `n goes ${res.trail.join(' → ')}. So the number that comes out is ${res.out}.`,
         meta: { kind: 'flow', mode: 'number', chart: ch, n0, values },
       };
     }
@@ -1140,12 +1237,18 @@ function numberChartPuzzle(rng, level) {
     const s = rng.int(4, 30);
     const res = runChart(ch, s);
     if (!res || res.steps < stepRange[0] || res.steps > stepRange[1] || testCond(ch.c2, s)) continue;
-    const cands = rng.shuffle([s - 1, s + 1, s - 2, s + 2, s + 3, s - 3, s + 4, s * 2, s + 5]).filter((v) => v >= 2 && v !== s).filter((v) => {
-      const r = runChart(ch, v);
-      return !r || r.out !== res.out;
-    });
-    if (cands.length < 4) continue;
-    const wrong = cands.slice(0, 4).map((v) => ({ value: v }));
+    // A wrong start number must be proven to end elsewhere: the capped run above cannot tell
+    // "never stops" from "stops after many steps", so each one is run to the end (or to a repeat).
+    const proven = (v) => {
+      const e = chartEnd(ch, v);
+      return e !== null && (e.never || e.out !== res.out);
+    };
+    const near = [1, 2, 3, 4, 5, 6].flatMap((d) => [s - d, s + d]).concat([s * 2]).filter((v) => v >= 2 && proven(v));
+    const below = rng.shuffle(near.filter((v) => v < s)), above = rng.shuffle(near.filter((v) => v > s));
+    const lo = Math.max(0, 4 - above.length), hi = Math.min(4, below.length);
+    if (lo > hi) continue;
+    const kb = rng.int(lo, hi);
+    const wrong = [...below.slice(0, kb), ...above.slice(0, 4 - kb)].map((v) => ({ value: v }));
     const items = [{ value: s, correct: true }, ...wrong].map((o) => ({ ...o, html: numberOption(o.value), label: String(o.value) }));
     const { options, answer, values } = finish(rng, items);
     const ch2 = clone(ch);
@@ -1545,23 +1648,31 @@ function generateFlood(rng, level) {
     const after = fill(grid, w, h, cell, newColor);
     const sameAll = grid.map((c) => (c === old ? newColor : c));
     const diagReg = region(grid, w, h, cell, true);
-    const diag = grid.map((c, i) => (diagReg.has(i) ? newColor : c));
     if (cfg.mode === 'picture') {
-      const one = grid.map((c, i) => (i === cell ? newColor : c));
-      const cands = [{ value: sameAll }, { value: diag }, { value: one }];
+      if (key(sameAll) === key(after)) continue;
       // Spill: one extra square next to the area gets painted too.
+      let extra = -1;
       for (const i of rng.shuffle([...reg])) {
         const x = i % w, y = (i - x) / w;
         const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < w && b < h).map(([a, b]) => b * w + a).filter((j) => !reg.has(j) && grid[j] !== newColor);
         if (nb.length) {
-          const extra = rng.pick(nb);
-          cands.push({ value: after.map((c, j) => (j === extra ? newColor : c)) });
+          extra = rng.pick(nb);
           break;
         }
       }
+      // Slips, each applied to any picture: paint every square of the old color, spread across
+      // corners, paint the poured square only, spill onto one more square. Wrong pictures are one or
+      // two slips from the answer, built as a tree so no square-by-square vote finds the answer.
+      const slips = (g) => [
+        g.map((c, i) => (grid[i] === old ? newColor : c)),
+        g.map((c, i) => (diagReg.has(i) ? newColor : c)),
+        g.map((c, i) => (reg.has(i) && i !== cell ? old : c)),
+        ...(extra >= 0 ? [g.map((c, i) => (i === extra ? newColor : c))] : []),
+      ];
       const k = cfg.opts - 1;
-      const wrong = pickWrong(after, level === 1 ? cands : rng.shuffle(cands), k);
-      if (wrong.length < k || key(sameAll) === key(after)) continue;
+      const tree = treeWrong(rng, after, slips, k, { partsOf: (g) => g });
+      if (!tree) continue;
+      const wrong = tree.map((v) => ({ value: v }));
       const ocs = Math.floor(120 / w);
       const pic = (g) => svg(ocs * w + 6, ocs * w + 6, drawGridColors(g, w, h, ocs, 3, 3), `Grid: ${gridWords(g, w)}`);
       const items = [{ value: after, correct: true }, ...wrong].map((o) => ({ ...o, html: pic(o.value), label: `Grid: ${gridWords(o.value, w)}` }));
@@ -1733,8 +1844,9 @@ function generateCodes(rng, level) {
       const msg = idx.map((i) => from[i]);
       const ans = idx.map((i) => to[i]);
       const k = level === 1 ? 2 : 3;
-      const wrong = pickWrong(ans, symbolMistakes(rng, ans, to), k);
-      if (wrong.length < k) continue;
+      const tree = treeWrong(rng, ans, (v) => symbolMistakes(rng, v, to).map((c) => c.value), k, { partsOf: (v) => v });
+      if (!tree) continue;
+      const wrong = tree.map((v) => ({ value: v }));
       const items = [{ value: ans, correct: true }, ...wrong].map((o) => ({ ...o, html: symRow(o.value), label: o.value.map(symWords).join(', ') }));
       const { options, answer, values } = finish(rng, items);
       const tbl = codeTable(from.map((f, i) => [f, to[i]]), 0, 0, 4, (a, x, y) => drawSym(a, x, y, 11), (b, x, y) => drawSym(b, x, y, 11));
@@ -1786,8 +1898,9 @@ function generateCodes(rng, level) {
       const keyWords = sorted.map((l) => `${l} is ${symWords(symOf[l])}`).join(', ');
       if (level === 4) {
         const ans = [...word].map((l) => symOf[l]);
-        const wrong = pickWrong(ans, symbolMistakes(rng, ans, tableSyms), 3);
-        if (wrong.length < 3) continue;
+        const tree = treeWrong(rng, ans, (v) => symbolMistakes(rng, v, tableSyms).map((c) => c.value), 3, { partsOf: (v) => v });
+        if (!tree) continue;
+        const wrong = tree.map((v) => ({ value: v }));
         const items = [{ value: ans, correct: true }, ...wrong].map((o) => ({ ...o, html: symRow(o.value), label: o.value.map(symWords).join(', ') }));
         const { options, answer, values } = finish(rng, items);
         body += text(W / 2 - 30, y, word, { size: 26 }) + arrow(W / 2 + 12, y, W / 2 + 38, y, { sw: 2.5, head: 8, color: SUB }) + text(W / 2 + 52, y, '?', { size: 22, color: SUB });
@@ -1831,13 +1944,21 @@ function generateCodes(rng, level) {
         return swap ? `${c}${r}` : `${r}${c}`;
       }).join(' ');
       const ans = code(word);
-      const cands = [{ value: code(word, true) }, { value: code([...word].reverse().join('')) }];
-      for (let i = 0; i < word.length; i++) {
-        const j = at(word[i]);
-        for (const nb of [j + 1, j - 1, j + size, j - size]) if (nb >= 0 && nb < size * size) cands.push({ value: code(word.slice(0, i) + cells[nb] + word.slice(i + 1)) });
-      }
-      const wrong = pickWrong(ans, [cands[0], ...rng.shuffle(cands.slice(1))], 3);
-      if (wrong.length < 3 || cands[0].value === ans) continue;
+      if (code(word, true) === ans) continue;
+      // Slips on a { w, swap } reading: column before row, the word backwards, a letter read from a
+      // neighboring square. Wrong options form a tree of slips, so no vote over the pairs finds the answer.
+      const slips = ({ w, swap }) => {
+        const out = [{ w, swap: !swap }, { w: [...w].reverse().join(''), swap }];
+        for (let i = 0; i < w.length; i++) {
+          const j = at(w[i]);
+          for (const nb of [j + 1, j - 1, j + size, j - size]) if (nb >= 0 && nb < size * size) out.push({ w: w.slice(0, i) + cells[nb] + w.slice(i + 1), swap });
+        }
+        return out;
+      };
+      const asCode = (r) => code(r.w, r.swap);
+      const tree = treeWrong(rng, { w: word, swap: false }, slips, 3, { keyOf: asCode, partsOf: (r) => asCode(r).split(' ') });
+      if (!tree) continue;
+      const wrong = tree.map((r) => ({ value: asCode(r) }));
       const items = [{ value: ans, correct: true }, ...wrong].map((o) => ({ ...o, html: wordOption(o.value), label: o.value }));
       const { options, answer, values } = finish(rng, items);
       const cs = 40, ox = 40, oy = 30;
