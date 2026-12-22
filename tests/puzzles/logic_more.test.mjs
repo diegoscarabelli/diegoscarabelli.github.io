@@ -2,7 +2,7 @@
 // generator: every possible world (culprit, truth assignment, code, order) or every option is tried.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, cpuNow } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import types from '../../static/posts/puzzles/app/js/families/logic_more.js';
@@ -179,9 +179,9 @@ for (const type of types) {
     // same time can slow one run down, so the budget (25 ms a puzzle) is generous; the aim is about 7 ms.
     for (let i = 0; i < 10; i++) type.generate(makeRng(9000 - 1 - i), 10);
     const run = () => {
-      const t0 = performance.now();
+      const t0 = cpuNow();
       for (let i = 0; i < 100; i++) type.generate(makeRng(9000 + i), 10);
-      return (performance.now() - t0) / 100;
+      return (cpuNow() - t0) / 100;
     };
     const ms = Math.min(run(), run());
     assert.ok(ms < 25, `${type.id} took ${ms.toFixed(1)} ms a puzzle`);

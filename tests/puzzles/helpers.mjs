@@ -39,8 +39,18 @@ export function answerSpread(type, level = 5, n = 300) {
 }
 
 /**
+ * CPU time used by this test process so far, in ms. Speed checks use it instead of wall-clock time,
+ * because `node --test` runs the test files in parallel and other processes would otherwise slow
+ * the clock without the puzzle code being any slower.
+ */
+export function cpuNow() {
+  const u = process.cpuUsage();
+  return (u.user + u.system) / 1000;
+}
+
+/**
  * Speed check: `n` puzzles of a type at `level` must take less than `budgetMs`. Robust on a busy
- * machine: after a short warm-up it times up to three runs and keeps the fastest, and the budget is
+ * machine: it measures CPU time (see cpuNow), and after a short warm-up it times up to three runs and keeps the fastest, and the budget is
  * multiplied by the PUZZLE_TIME_SCALE environment variable when set (for slow or shared machines).
  */
 export function fastEnough(type, { seed = 900, budgetMs, n = 200, level = 10 } = {}) {
@@ -49,9 +59,9 @@ export function fastEnough(type, { seed = 900, budgetMs, n = 200, level = 10 } =
   for (let i = 0; i < 10; i++) type.generate(makeRng(seed + n + i), level);
   let best = Infinity;
   for (let run = 0; run < 3 && best >= limit; run++) {
-    const t0 = performance.now();
+    const t0 = cpuNow();
     for (let i = 0; i < n; i++) type.generate(makeRng(seed + i), level);
-    best = Math.min(best, performance.now() - t0);
+    best = Math.min(best, cpuNow() - t0);
   }
   assert.ok(best < limit, `${type.id}: ${n} puzzles at level ${level} took ${Math.round(best)} ms (limit ${Math.round(limit)} ms)`);
 }
