@@ -20,7 +20,7 @@ function finish(rng, { prompt, stem, items, hint, explain, layout = 'grid', meta
   return {
     prompt,
     stem,
-    options: opts.map((o, i) => ({ html: o.html, label: `Option ${LETTERS[i]}: ${o.desc}` })),
+    options: opts.map((o, i) => ({ html: o.html, label: String(o.desc) })),
     answer,
     hint,
     explanation: explain(LETTERS[answer]),
@@ -724,7 +724,7 @@ function genCube(rng, level) {
     stem: netSvg(netCells, faces, S, 'A flat net of six squares'),
     items,
     hint: level <= 5 ? 'Find the faces that are opposite each other: they are never seen together.' : level <= 7 ? 'Opposite faces are never seen together. Then check the order of the three faces around the corner.' : 'Pick one marked face and see which neighbor its mark points to. That stays true after folding.',
-    explain: (L) => `Option ${L} is a real view of the folded cube. The others show two opposite faces together, are a mirror image${level >= 8 ? ', or have a mark turned the wrong way' : ''}.`,
+    explain: (L) => `Option ${L} is a real view of the folded cube. The others ${level <= 5 ? 'show two opposite faces together' : level <= 7 ? 'show two opposite faces together or are a mirror image' : 'show two opposite faces together, are a mirror image, or have a mark turned the wrong way'}.`,
     meta: { mode: 'view', net: netCells, faces },
   });
 }

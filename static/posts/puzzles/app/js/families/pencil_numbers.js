@@ -7,6 +7,7 @@
 
 import { svg, shape, text, line, rect, numberOption, plural, INK, SUB, CELL, LINE } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -38,17 +39,12 @@ const optionCount = (level) => (level <= 3 ? 3 : level <= 5 ? 4 : level <= 7 ? 5
 
 /**
  * Number options: the answer plus wrong values, first from `preferred` (typical mistakes, in order),
- * then from numbers close to the answer. Options are sorted from small to big.
+ * then from numbers close to the answer, split at random between smaller and bigger so the answer's
+ * place in the sorted row does not give it away. Options are sorted from small to big.
  * Values outside [min, max] are never used.
  */
 function numberChoices(rng, value, preferred, count, { min = 0, max = Infinity } = {}) {
-  const pool = [];
-  const ok = (x) => Number.isInteger(x) && x >= min && x <= max && x !== value && !pool.includes(x);
-  for (const x of preferred) if (pool.length < count - 1 && ok(x)) pool.push(x);
-  for (let d = 1; pool.length < count - 1 && d < 200; d++) {
-    for (const x of rng.shuffle([value - d, value + d])) if (pool.length < count - 1 && ok(x)) pool.push(x);
-  }
-  const vals = [value, ...pool].sort((a, b) => a - b);
+  const vals = [value, ...numberDistractors(rng, value, preferred, count, { min, max })].sort((a, b) => a - b);
   return {
     options: vals.map((v) => ({ html: numberOption(v), label: String(v) })),
     answer: vals.indexOf(value),
@@ -719,8 +715,8 @@ function generateSumBlobs(rng, level) {
         options, answer, layout: 'row',
         hint: `Add the other numbers in the star's blob. How many more make ${T}?`,
         explanation: others.length === 1
-          ? `The other number in the star's blob is ${others[0]}, and ${T} - ${others[0]} = ${value}.`
-          : `The star's blob has ${others.join(' + ')} = ${others.reduce((a, x) => a + x, 0)}, and ${T} - ${others.reduce((a, x) => a + x, 0)} = ${value}.`,
+          ? `The other number in the star's blob is ${others[0]}, and ${T} − ${others[0]} = ${value}.`
+          : `The star's blob has ${others.join(' + ')} = ${others.reduce((a, x) => a + x, 0)}, and ${T} − ${others.reduce((a, x) => a + x, 0)} = ${value}.`,
         meta: { mode: 'fill', R, C, T, vals, regionOf, star: st, value },
       };
     }
@@ -736,7 +732,7 @@ function generateSumBlobs(rng, level) {
     const st = rng.pick(cands);
     const value = regions[regionOf[st]].length;
     const localSizes = [...new Set(blobsThrough(st, free, vals, T, nb).map((b) => b.length))];
-    const { options, answer } = numberChoices(rng, value, rng.shuffle(localSizes), optionCount(level), { min: 1, max: Math.max(8, value + 3) });
+    const { options, answer } = numberChoices(rng, value, rng.shuffle(localSizes), optionCount(level), { min: 1, max: Math.max(8, value + 6) });
     const body = drawCells(R, C, s, ox, oy, {
       // The star's cell keeps its number: a thick yellow frame and a small star in the corner mark it.
       content: (i, x, y, sz) => (i === st ? rect(x + 4, y + 4, sz - 8, sz - 8, { stroke: 'var(--pz-yellow-line)', sw: 4, rx: 4 }) : '')
@@ -879,7 +875,7 @@ function cageOnlyValues(n, cage, givens, st) {
   return out;
 }
 
-const OP_WORDS = { '+': 'add up to', '−': 'have a difference of', '×': 'multiply to', '÷': 'divide to make' };
+const OP_WORDS = { '+': 'adds up to', '−': 'has a difference of', '×': 'multiplies to', '÷': 'divides to make' };
 
 /**
  * Math cages (KenKen). Each row and column has 1 to n once; the numbers in each thick-lined cage make
@@ -1010,7 +1006,7 @@ function squareFigure() {
 
 /** Six-pointed star: 6 tips and 6 inner crossings; each of the 6 lines holds 4 circles. */
 function hexagramFigure() {
-  const cx = 170, cy = 165, R = 150;
+  const cx = 170, cy = 175, R = 150;
   const pts = [];
   for (let k = 0; k < 6; k++) {
     const a = ((-90 + 60 * k) * Math.PI) / 180;
@@ -1032,7 +1028,7 @@ function hexagramFigure() {
     on.sort((p, q) => Math.hypot(pts[p][0] - x1, pts[p][1] - y1) - Math.hypot(pts[q][0] - x1, pts[q][1] - y1));
     lines.push([a, ...on, b]);
   }
-  return { kind: 'star', pts, lines, W: 340, H: 330, lineWord: 'line of 4' };
+  return { kind: 'star', pts, lines, W: 340, H: 350, lineWord: 'line of 4' };
 }
 
 /**
@@ -1188,7 +1184,7 @@ function generateMagic(rng, level) {
         ? 'Lines that share a place must work together. Try the biggest unplaced number in each spot and see which lines can still reach the total.'
         : `Find a line with only one blank. Then use the numbers left over.`;
     const explanation = starLine
-      ? `The line through the star has ${starLine.filter((q) => q !== st).map((q) => givens[q]).join(' + ')} = ${S - value}, and ${S} - ${S - value} = ${value}.`
+      ? `The line through the star has ${starLine.filter((q) => q !== st).map((q) => givens[q]).join(' + ')} = ${S - value}, and ${S} − ${S - value} = ${value}.`
       : `Only one way places every number so each line makes ${S}, and it puts ${value} in the star.`;
     return {
       prompt, stem: drawMagic(fig, givens, st), options, answer, hint, explanation, layout: 'row',
@@ -1333,7 +1329,7 @@ function generateDeka(rng, level) {
       ? 'Find a dot next to the star whose other boxes are filled. How much more makes 10?'
       : 'Find a dot with only one empty box and fill it. Each new digit helps the dots next to it.';
     const explanation = doneDot
-      ? `The other boxes at that dot add up to ${10 - value}, and 10 - ${10 - value} = ${value}.`
+      ? `The other boxes at that dot add up to ${10 - value}, and 10 − ${10 - value} = ${value}.`
       : `Only one way fills every box, and it puts ${value} in the star.`;
     return {
       prompt, stem: svg(340, R * s + 28, body, `A ${R} by ${C} grid of boxes with dots on the lines. ${where(st, C)} has a star.`),

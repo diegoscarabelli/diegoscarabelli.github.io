@@ -1,7 +1,7 @@
 // Tests for patterns_more.js. Each check solves the puzzle again from its hidden `meta` with a solver written here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import types from '../../static/posts/puzzles/app/js/families/patterns_more.js';
@@ -304,9 +304,7 @@ for (const type of types) {
     for (const level of [1, 5, 10]) answerSpread(type, level);
   });
   test(`${type.id}: 200 puzzles at level 10 in well under 2 s`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) type.generate(makeRng(900 + i), 10);
-    assert.ok(performance.now() - t0 < 1000);
+    fastEnough(type, { seed: 900, budgetMs: 1000 });
   });
   test(`${type.id}: plain text: no em dashes, screen-reader labels on every option`, () => {
     for (let level = 1; level <= 10; level++) {
@@ -316,7 +314,7 @@ for (const type of types) {
           assert.ok(!/\u2014|--/.test(s), s);
           assert.ok(!/\b1 (dots|shapes|letters|circles|squares|triangles|stars|hearts|diamonds)\b/.test(s), `bad plural: ${s}`);
         }
-        assert.ok(p.options.every((o) => o.label && o.label.startsWith('Answer ')));
+        assert.ok(p.options.every((o) => o.label && !/^(Answer|Option|Picture) [A-F]\b/.test(o.label)), 'the app adds the option letter');
       }
     }
   });

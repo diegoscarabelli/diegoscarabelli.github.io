@@ -11,7 +11,6 @@
 import { svg, shape, paint, col, regPoints, cells, rect, plural, INK, SUB, PAPER_LINE } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
 
-const LETTERS = 'ABCDEF';
 const r1 = (n) => Math.round(n * 10) / 10;
 
 // ---------------------------------------------------------------------------
@@ -516,8 +515,9 @@ const distinct = (keys) => new Set(keys).size === keys.length;
 // Builders
 // ---------------------------------------------------------------------------
 
+// The picture number in the drawing's own label keeps identical pictures apart (the app adds the letter to the button).
 function optionSvg(tpl, f, i) {
-  return svg(tpl.W, tpl.H, tpl.draw(f, 0, 0), `Picture ${LETTERS[i]}: ${tpl.describe(f)}`);
+  return svg(tpl.W, tpl.H, tpl.draw(f, 0, 0), `Picture ${i + 1}: ${tpl.describe(f)}`);
 }
 
 /**
@@ -545,7 +545,7 @@ export function buildOddOne(rng, level) {
       const puzzle = {
         prompt: level <= 3 ? 'Which one is different?' : level <= 6 ? 'Which picture does not belong with the others?' : 'All pictures but one follow the same rule. Which picture breaks it?',
         stem: '',
-        options: figs.map((f, i) => ({ html: optionSvg(tpl, f, i), label: `Picture ${LETTERS[i]}` })),
+        options: figs.map((f, i) => ({ html: optionSvg(tpl, f, i), label: tpl.describe(f) })),
         answer: pos,
         hint: rule.hint(level, true),
         explanation: rule.explainOdd(odd),
@@ -595,7 +595,7 @@ export function buildGroup(rng, level) {
       const puzzle = {
         prompt: level <= 3 ? 'These three go together. Which one goes with them?' : 'The three pictures on top follow the same rule. Which option follows it too?',
         stem: svg(stemW, tpl.H, stemBody, `Three pictures that go together: ${examples.map((f) => tpl.describe(f)).join('; ')}`),
-        options: options.map((f, i) => ({ html: optionSvg(tpl, f, i), label: `Option ${LETTERS[i]}` })),
+        options: options.map((f, i) => ({ html: optionSvg(tpl, f, i), label: tpl.describe(f) })),
         answer,
         hint: rule.hint(level, false),
         explanation: rule.explainGroup(answerFig),

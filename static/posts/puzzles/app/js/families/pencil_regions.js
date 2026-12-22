@@ -671,7 +671,7 @@ function generateShikaku(rng, level) {
       };
       const all = [owner, ...picks.map((m) => m.owner)];
       const shown = rng.shuffle([...all.keys()]);
-      const options = shown.map((j, k) => ({ html: pic(all[j]), label: `Picture ${LETTERS[k]}` }));
+      const options = shown.map((j, k) => ({ html: pic(all[j]) }));
       const answer = shown.indexOf(0);
       const { g, s } = drawShik(w, h, clues);
       return {
@@ -1682,7 +1682,7 @@ function generateStroke(rng, level) {
     if (wrong.length < cfg.opts - 1) return generateStroke(rng, level);
     const all = [right, ...wrong];
     const shown = rng.shuffle([...all.keys()]);
-    const options = shown.map((j, k) => ({ html: drawFigure(all[j], cols, rows, { label: `Figure ${LETTERS[k]}` }), label: `Figure ${LETTERS[k]}` }));
+    const options = shown.map((j, k) => ({ html: drawFigure(all[j], cols, rows) }));
     const answer = shown.indexOf(0);
     const odd = oddDots(right).length;
     return {

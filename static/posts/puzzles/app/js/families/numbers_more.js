@@ -5,9 +5,9 @@
 
 import { svg, shape, text, line, rect, numberOption, wordOption, col, plural, INK, SUB, CELL, LINE, ACCENT } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
 const FAMILY = 'numbers';
-const LETTERS = 'ABCDEF';
 const PI = Math.PI;
 const r1 = (n) => Math.round(n * 10) / 10;
 const mod = (a, m) => ((a % m) + m) % m;
@@ -46,28 +46,32 @@ function choose(rng, answer, mistakes, n, { key = String, render, name = String,
   if (vals.length < n) throw new Error('not enough options');
   const order = rng.shuffle(vals);
   return {
-    options: order.map((v, i) => ({ html: render(v), label: `Answer ${LETTERS[i]}: ${name(v)}` })),
+    options: order.map((v) => ({ html: render(v), label: name(v) })),
     answer: order.indexOf(answer),
     values: order,
   };
 }
 
-/** Whole-number options (or numbers with a fixed format) near the answer. */
+/**
+ * Whole-number options (or numbers with a fixed format): typical mistakes first, then numbers near the
+ * answer, split at random between smaller and bigger so the answer's size does not give it away.
+ */
 function numChoices(rng, answer, mistakes, n, { min = 0, max = Infinity, fmt = String, step = 1, int = true } = {}) {
-  return choose(rng, answer, mistakes, n, {
-    key: (v) => String(v),
-    ok: (v) => typeof v === 'number' && Number.isFinite(v) && (!int || Number.isInteger(v)) && v >= min && v <= max,
-    render: (v) => numberOption(fmt(v)),
-    name: fmt,
-    more: (d) => [answer + d * step, answer - d * step],
-  });
+  const ok = (v) => Number.isFinite(v) && (!int || Number.isInteger(v));
+  const tempting = rng.shuffle(mistakes.slice(0, n + 1)).concat(mistakes);
+  const order = rng.shuffle([answer, ...numberDistractors(rng, answer, tempting, n, { min, max, step, ok })]);
+  return {
+    options: order.map((v) => ({ html: numberOption(fmt(v)), label: fmt(v) })),
+    answer: order.indexOf(answer),
+    values: order,
+  };
 }
 
 /** Picture options: items [{ html, name, value, correct }]. */
 function pictureChoices(rng, items) {
   const order = rng.shuffle(items);
   return {
-    options: order.map((it, i) => ({ html: it.html, label: `Answer ${LETTERS[i]}: ${it.name}` })),
+    options: order.map((it) => ({ html: it.html, label: it.name })),
     answer: order.findIndex((it) => it.correct),
     values: order.map((it) => it.value),
   };
@@ -1073,6 +1077,38 @@ function cardNumbers(cards, len) {
   return [...new Set(out)];
 }
 
+/** Every `len`-digit string made from the card digits when a card may be used more than once. */
+function repeatNumbers(cards, len) {
+  let out = [''];
+  for (let i = 0; i < len; i++) out = out.flatMap((s) => cards.map((d) => s + d));
+  return out.filter((s) => s[0] !== '0');
+}
+
+/**
+ * Options for "the biggest (or smallest) number you can make": the answer plus wrong values, split at
+ * random between the side past the answer (`beyond`: numbers that break a rule, such as a card used
+ * twice) and the other side (`inside`: numbers that keep the rules but are not the best), then numbers
+ * near the answer. So the answer is not always the biggest or smallest option.
+ */
+function extremeChoices(rng, ans, beyond, inside, n, big) {
+  const need = n - 1, a = Number(ans);
+  const seen = new Set([a]);
+  const side = (list, sign) => {
+    const out = [];
+    const add = (s) => {
+      const v = Number(s);
+      if (v >= 1 && !seen.has(v) && Math.sign(v - a) === sign && out.length < need) { seen.add(v); out.push(String(s)); }
+    };
+    list.forEach(add);
+    for (let d = 1; out.length < need && d < 400; d++) add(String(a + sign * d));
+    return out;
+  };
+  const past = side(beyond, big ? 1 : -1), other = side(inside, big ? -1 : 1);
+  const k = rng.int(Math.max(0, need - other.length), Math.min(need, past.length));
+  const order = rng.shuffle([String(ans), ...past.slice(0, k), ...other.slice(0, need - k)]);
+  return { options: order.map((v) => ({ html: numberOption(v), label: v })), answer: order.indexOf(String(ans)), values: order };
+}
+
 function digitsCards(rng, level, n, kind) {
   let cards, len, big, ans, strs;
   if (kind === 'big2' || kind === 'small2') { cards = rng.sample([1, 2, 3, 4, 5, 6, 7, 8, 9], 2); len = 2; big = kind === 'big2'; }
@@ -1083,16 +1119,18 @@ function digitsCards(rng, level, n, kind) {
   const valid = strs.filter((s) => s[0] !== '0').map(Number).sort((a, b) => a - b);
   ans = big ? valid[valid.length - 1] : valid[0];
   const leadZero = strs.filter((s) => s[0] === '0').sort()[0];
-  const mistakes = [];
-  if (leadZero) mistakes.push(leadZero);
-  const near = big ? valid.slice().reverse().slice(1) : valid.slice(1);
-  mistakes.push(...near.slice(0, 3).map(String));
-  if (len === 2 && cards.length === 2) mistakes.push(String(sum(cards)));
-  if (big) mistakes.push(String(valid[0])); else mistakes.push(String(valid[valid.length - 1]));
-  const ch = choose(rng, String(ans), mistakes, n, {
-    render: (v) => numberOption(v), name: String,
-    more: (d) => [String(ans + d), String(Math.max(0, ans - d))],
-  });
+  // Past the answer: a number starting with 0, a card used twice, or (when only some cards are used) all of them.
+  const closest = (list) => list.sort((x, y) => Math.abs(Number(x) - ans) - Math.abs(Number(y) - ans));
+  const beyond = [];
+  if (leadZero) beyond.push(leadZero);
+  const reuse = repeatNumbers(cards, len).filter((s) => !strs.includes(s) && (big ? Number(s) > ans : Number(s) < ans));
+  const allCards = len < cards.length ? cardNumbers(cards, cards.length).filter((s) => s[0] !== '0' && (big ? Number(s) > ans : Number(s) < ans)) : [];
+  beyond.push(...closest(reuse).slice(0, 3), ...closest(allCards).slice(0, 1), ...closest(reuse).slice(3));
+  // On the other side: the next best numbers, the cards added up, the opposite extreme.
+  const inside = (big ? valid.slice().reverse().slice(1) : valid.slice(1)).slice(0, 3).map(String);
+  if (len === 2 && cards.length === 2) inside.push(String(sum(cards)));
+  inside.push(String(big ? valid[0] : valid[valid.length - 1]));
+  const ch = extremeChoices(rng, ans, beyond, inside, n, big);
   const what = len === cards.length ? 'all the cards' : `${len} of the cards`;
   const why = big ? `Put the biggest digits first: ${ans}.` : leadZero ? `A number cannot start with 0, so put the smallest other digit first, then 0: ${ans}.` : `Put the smallest digits first: ${ans}.`;
   return puzzle(`Use ${what} to make a number. What is the ${big ? 'biggest' : 'smallest'} number you can make?`, cardRow(cards), ch,
@@ -1156,7 +1194,14 @@ function digitsBest(rng, level, n, kind) {
   const ans = vals[0];
   const sorted = desc(cards);
   const greedyVal = score(`${sorted[0]}${sorted[1]}${sorted[2]}${sorted[3]}`);
-  const ch = numChoices(rng, ans, [greedyVal, ...vals.slice(1, 6)], n, { min: 1 });
+  // Past the answer: a card used twice (one card left out), the closest such results first.
+  const reused = new Set();
+  for (const s of repeatNumbers(cards, 4)) {
+    const counts = cards.map((d) => s.split('').filter((x) => x === String(d)).length);
+    if (counts.filter((c) => c === 2).length === 1 && counts.filter((c) => c === 0).length === 1) reused.add(score(s));
+  }
+  const beyond = [...reused].filter((v) => v > ans).sort((x, y) => x - y).slice(0, 4);
+  const ch = numChoices(rng, ans, [greedyVal, ...vals.slice(1, 6), ...beyond], n, { min: 1 });
   const word = kind === 'sum' ? 'biggest sum' : kind === 'diff' ? 'biggest difference' : 'biggest product';
   const op = kind === 'sum' ? '+' : kind === 'diff' ? MINUS : TIMES;
   const best = perms.find((s) => score(s) === ans);
@@ -1448,7 +1493,7 @@ function storyChickRabbit(rng, level) {
   return { prompt: `${bugs ? 'A box holds spiders (8 legs) and beetles (6 legs)' : 'A farm has chickens (2 legs) and rabbits (4 legs)'}. There are ${H} ${bugs ? 'bugs' : 'heads'} and ${L} legs. How many ${askSecond ? n2 : n1} are there?`,
     stem: svg(320, 104, out, `${H} heads behind a fence`), ans, mistakes: [askSecond ? x : y, Math.floor(L / l2), Math.floor(L / l1), ans + 1, ans - 1, H - 1],
     hint: `Pretend they are all ${n1}: ${H} ${TIMES} ${l1} = ${H * l1} legs. Each ${n2.slice(0, -1)} adds ${l2 - l1} more.`,
-    why: `${x} ${n1} have ${x * l1} legs and ${y} ${n2} have ${y * l2} legs: ${x * l1} + ${y * l2} = ${L}, with ${H} in all.`, model: { kind: 'twoKinds', H, L, l1, l2, askSecond } };
+    why: `${plural(x, n1.slice(0, -1), n1)} ${x === 1 ? 'has' : 'have'} ${x * l1} legs and ${plural(y, n2.slice(0, -1), n2)} ${y === 1 ? 'has' : 'have'} ${y * l2} legs: ${x * l1} + ${y * l2} = ${L}, with ${H} in all.`, model: { kind: 'twoKinds', H, L, l1, l2, askSecond } };
 }
 
 function storyAgeTimes(rng, level) {
@@ -1693,7 +1738,7 @@ function fracWhich(rng, level, n) {
   const kinds = ['bar', 'circle', 'square', 'tall', 'triangle'];
   const items = [];
   const good = partsPic(rng.pick(kinds), new Array(t).fill(1), [rng.int(0, t - 1)], color, `a shape in ${t} equal parts, 1 shaded`);
-  items.push({ html: good.html, name: `${t} equal parts, 1 shaded`, value: good.fig, correct: true });
+  items.push({ html: good.html, name: `a shape in ${t} equal parts, 1 shaded`, value: good.fig, correct: true });
   const cands = [];
   const ws = rng.pick(UNEQUAL[t]);
   const shuffled = rng.shuffle(ws);

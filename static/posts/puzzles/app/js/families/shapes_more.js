@@ -4,6 +4,7 @@
 // The tests re-solve every puzzle from `meta` with their own solvers and prove one option is right.
 import { svg, col, shape, text, numberOption, plural, COLORS, INK, SUB, PAPER, PAPER_LINE, HOLE, CELL, LINE, ACCENT } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
 const FAMILY = 'shapes';
 const LETTERS = 'ABCDEF';
@@ -62,19 +63,8 @@ function whyList(wrong, order) {
 
 /** Number options: the answer and distinct wrong values from `cands` ({ v, why }), sorted small to large. */
 function numberItems(rng, answer, cands, k) {
-  const used = new Set([answer]);
-  const wrong = [];
-  for (const c of cands) {
-    if (wrong.length >= k - 1) break;
-    if (!Number.isInteger(c.v) || c.v < 0 || used.has(c.v)) continue;
-    used.add(c.v);
-    wrong.push(c);
-  }
-  for (let d = 1; wrong.length < k - 1; d++) {
-    for (const v of rng.shuffle([answer + d, answer - d])) {
-      if (wrong.length < k - 1 && v >= 0 && !used.has(v)) { used.add(v); wrong.push({ v, why: 'off' }); }
-    }
-  }
+  const vals = numberDistractors(rng, answer, cands.map((c) => c.v), k, { min: 0 });
+  const wrong = vals.map((v) => ({ v, why: (cands.find((c) => c.v === v) || {}).why || 'off' }));
   return [{ v: answer, correct: true }, ...wrong].sort((a, b) => a.v - b.v);
 }
 
@@ -325,6 +315,12 @@ function genOverlay(rng, level) {
         const other = kinds.filter((kk) => !answer.some((o) => o.k === kk));
         if (other.length) C.changed.push({ L: answer.map((o, j) => (j === i ? { ...o, k: rng.pick(other) } : o)), why: 'changed' });
       });
+      // One shape too many: a shape that is on no card, or one of the shapes shown twice.
+      const unused = kinds.filter((kk) => !answer.some((o) => o.k === kk));
+      for (const s of empty) {
+        if (unused.length) C.extra.push({ L: [...answer, { s, k: rng.pick(unused), c: rng.pick(COLORS) }], why: 'extraShape' });
+        C.extra.push({ L: [...answer, { ...rng.pick(answer), s }], why: 'doubled' });
+      }
     } else if (mode === 'lines') {
       const out = ALL_SEGS.filter((s) => !answer.includes(s));
       for (const s of answer) C.missing.push({ L: answer.filter((x) => x !== s), why: 'missing' });
@@ -351,12 +347,15 @@ function genOverlay(rng, level) {
         C.wrongTurn.push({ L: stack(mode, [placed[0], tfLayer(mode, layers[1], tfs[1] === 'cw' ? 'ccw' : 'cw', n)]), why: 'wrongTurn' });
       }
     }
-    const groups = mode === 'slots'
-      ? (level === 1 ? [C.leftOut, C.moved, C.changed] : [C.leftOut.slice(0, 1), C.moved, C.changed, C.missing, C.leftOut])
-      : mode === 'lines'
-        ? (level <= 6 ? [C.leftOut.slice(0, 1), C.missing, C.extra, C.leftOut] : [C.notTurned, C.wrongTurn.slice(0, 1), C.missing, C.extra, C.wrongTurn])
-        : [C.union, C.overlap, C.notTurned, C.wrongTurn, C.changed];
+    // Options with more items than the answer come first, in a random number, so the answer is not
+    // simply the picture with the most shapes or lines.
     const valid = (c) => c.L.length > 0 && ovKey(mode, c.L) !== ak;
+    const more = rng.sample(C.extra.filter((c) => valid(c) && c.L.length > answer.length), rng.int(0, k - 1));
+    const groups = mode === 'slots'
+      ? (level === 1 ? [more, C.leftOut, C.moved, C.changed] : [C.leftOut.slice(0, 1), more, C.moved, C.changed, C.missing, C.leftOut])
+      : mode === 'lines'
+        ? (level <= 6 ? [C.leftOut.slice(0, 1), more, C.missing, C.extra, C.leftOut] : [C.notTurned, C.wrongTurn.slice(0, 1), more, C.missing, C.extra, C.wrongTurn])
+        : [C.union, C.overlap, C.notTurned, C.wrongTurn, C.changed];
     const wrong = pickDistinct(rng, groups.map((g) => g.filter(valid)), k - 1, [{ L: answer }], (a, b) => ovKey(mode, a.L) === ovKey(mode, b.L));
     if (wrong.length < k - 1) continue;
 
@@ -376,7 +375,7 @@ function genOverlay(rng, level) {
       : mode === 'lines'
         ? (ti < 0 ? 'Every line from every card shows. Check the lines around one dot at a time.' : 'First draw the turned card in your head. Then add every line from every card.')
         : 'Check one square at a time: colored on one card stays colored, colored on both becomes a gap.';
-    const WHY = [['leftOut', 'leave out a card'], ['missing', 'miss a line'], ['extra', 'add a line that is on no card'], ['missingShape', 'miss a shape'], ['swapped', 'swap a line for another'], ['moved', 'move a shape'], ['changed', 'change a shape'], ['notTurned', 'forget to turn the card'], ['wrongTurn', 'turn the card the wrong way'], ['union', 'keep the squares that should cancel'], ['overlap', 'keep only the squares that should cancel']];
+    const WHY = [['leftOut', 'leave out a card'], ['missing', 'miss a line'], ['extra', 'add a line that is on no card'], ['extraShape', 'add a shape that is on no card'], ['doubled', 'show a shape twice'], ['missingShape', 'miss a shape'], ['swapped', 'swap a line for another'], ['moved', 'move a shape'], ['changed', 'change a shape'], ['notTurned', 'forget to turn the card'], ['wrongTurn', 'turn the card the wrong way'], ['union', 'keep the squares that should cancel'], ['overlap', 'keep only the squares that should cancel']];
     return finish(rng, {
       prompt,
       stem: overlayStem(mode, layers, tfs, n, color),
@@ -711,21 +710,30 @@ function randomCube(rng, nMarked, kinds) {
 /**
  * Same cube? L1-3: one picture of a cube; which picture shows the same cube, only turned? All
  * options show the same three faces, so only their order around the corner (and the marks) matter.
- * L1-2 plain colors (wrong: mirror images), L3 arrows on the faces (wrong: an arrow turned).
+ * L1-2 plain colors; the three hidden faces share one color, so a color that is on no face can
+ * show up in a wrong option (L1: both wrong options have one face in a new color; L2: one of them,
+ * the other is a mirror image). L3 arrows on the faces (wrong: mirror images, an arrow turned).
  * L4+: two pictures show all six faces; which option is the same cube? Wrong options: the mirror
  * cube, two opposite faces seen together, two faces swapped, a mark turned. L4-5 plain colors,
- * L6 marks on three faces, L7+ marks on all faces (L9-10 also dots and stripes). Options 3 (L1),
- * 4 (L2-5), 5 (L6-8), 6 (L9-10).
+ * L6 marks on three faces, L7+ marks on all faces (L9-10 also dots and stripes). Options 3 (L1-2),
+ * 4 (L3-5), 5 (L6-8), 6 (L9-10).
  */
 function genCubeTurn(rng, level) {
-  const k = byLevel([3, 4, 4, 4, 4, 5, 5, 5, 6, 6], level);
+  const k = byLevel([3, 3, 4, 4, 4, 5, 5, 5, 6, 6], level);
   const kinds = level >= 9 ? ['arrow', 'dot', 'stripe'] : ['arrow'];
   for (;;) {
     const twoViews = level >= 4;
     const nMarked = level <= 2 ? 0 : level === 3 ? 6 : level <= 5 ? 0 : level === 6 ? 3 : 6;
-    const base = turnCube(rng.pick(ROTS), randomCube(rng, nMarked, kinds));
+    let base = turnCube(rng.pick(ROTS), randomCube(rng, nMarked, kinds));
     const v1 = cubeView(base);
-    const C = { mirror: [], opposite: [], swapped: [], turned: [] };
+    const C = { mirror: [], opposite: [], swapped: [], turned: [], newColor: [] };
+    if (level <= 2) {
+      // The hidden faces share one color; the two colors left over are on no face of the cube.
+      const seenColors = v1.map((f) => f.color);
+      const hidden = base.filter((f) => !seenColors.includes(f.color)).map((f) => f.color);
+      base = base.map((f) => (seenColors.includes(f.color) ? f : { ...f, color: hidden[0] }));
+      C.newColors = hidden.slice(1);
+    }
     let answer, valid, stem, stemKeys;
     if (!twoViews) {
       // Turns that keep the same three faces in view: the three turns about the corner.
@@ -736,6 +744,7 @@ function genCubeTurn(rng, level) {
       for (const M of corner) C.mirror.push({ v: cubeView(turnCube(M, mirrored)), why: 'mirror' });
       stem = cubeSvg(v1, 150, 'a cube with three colored faces');
       stemKeys = [viewKey(v1)];
+      if (level <= 2) for (let i = 0; i < 3; i++) for (const c of C.newColors) C.newColor.push({ v: answer.map((f, j) => (j === i ? { ...f, color: c } : f)), why: 'newColor' });
     } else {
       valid = new Set(ROTS.map((M) => viewKey(cubeView(turnCube(M, base)))));
       // A second view that shows the three hidden faces.
@@ -779,7 +788,7 @@ function genCubeTurn(rng, level) {
         C.turned.push({ v: u, why: 'turned' });
       }
     }
-    const groups = !twoViews ? (level <= 2 ? [C.mirror] : [C.mirror.slice(0, 1), C.turned, C.mirror])
+    const groups = !twoViews ? (level === 1 ? [C.newColor] : level === 2 ? [rng.shuffle(C.newColor).slice(0, 1), C.mirror] : [C.mirror.slice(0, 1), C.turned, C.mirror])
       : level <= 5 ? [C.opposite.slice(0, 1), C.mirror.slice(0, 1), C.opposite, C.swapped, C.mirror]
         : [C.mirror.slice(0, 1), C.turned.slice(0, 1), C.swapped.slice(0, 1), C.opposite.slice(0, 1), C.turned, C.mirror, C.swapped];
     const ak = viewKey(answer);
@@ -789,12 +798,12 @@ function genCubeTurn(rng, level) {
       { html: cubeSvg(answer), desc: 'a cube', correct: true, meta: { view: answer } },
       ...wrong.map((w) => ({ html: cubeSvg(w.v), desc: 'a cube', correct: false, meta: { view: w.v, why: w.why } })),
     ];
-    const WHY = [['mirror', 'show the mirror image of the cube'], ['opposite', 'show two opposite faces side by side'], ['swapped', 'have two faces swapped'], ['turned', 'have a mark turned the wrong way']];
+    const WHY = [['newColor', 'have a color that is on no face of the cube'], ['mirror', 'show the mirror image of the cube'], ['opposite', 'show two opposite faces side by side'], ['swapped', 'have two faces swapped'], ['turned', 'have a mark turned the wrong way']];
     return finish(rng, {
       prompt: !twoViews ? (level <= 2 ? 'Turn the cube. Which picture shows the same cube?' : 'Turn the cube. Which picture shows the same cube? Watch the arrows.') : 'These two pictures show one cube from two sides. Which picture shows the same cube, only turned?',
       stem,
       items,
-      hint: !twoViews ? 'Go around the corner where the three faces meet. The colors must come in the same order.' : level <= 5 ? 'Each face has one opposite face: you never see the two together. Then check the order of the colors around the corner.' : 'Pick one face and its neighbors: when the cube turns, the neighbors stay in the same order around it, and the marks turn with their faces.',
+      hint: level === 1 ? 'Look at the colors first: the same cube shows the same three colors.' : !twoViews ? 'Go around the corner where the three faces meet. The colors must come in the same order.' : level <= 5 ? 'Each face has one opposite face: you never see the two together. Then check the order of the colors around the corner.' : 'Pick one face and its neighbors: when the cube turns, the neighbors stay in the same order around it, and the marks turn with their faces.',
       explain: (L) => `Option ${L} is the same cube, turned. The other pictures ${whyList(wrong, WHY)}.`,
       meta: { twoViews, cube: base, stemKeys },
     });
@@ -897,6 +906,12 @@ function viewOf(b, kind) {
   return { kind: 'side', cols };
 }
 const vKey = (v) => JSON.stringify(v.kind === 'top' ? v.rows : v.cols);
+/** Plain words for a flat view, the same form for every view so the words do not single one out. */
+function viewWords(v) {
+  if (v.kind === 'top') return `a flat view, rows from the back: ${v.rows.map((row) => row.map((cc) => cc || 'empty').join(', ')).join('; ')}`;
+  return `a flat view, columns from the left: ${v.cols.map((cc) => (cc.length ? cc.join(' under ') : 'empty')).join('; ')}`;
+}
+
 function viewMarkup(v, ox, oy, W, H, maxS = 26) {
   let s = '';
   if (v.kind === 'top') {
@@ -1008,8 +1023,8 @@ function genBlocks(rng, level) {
       const wrong = pickDistinct(rng, groups.map((g) => g.filter((o) => vKey(o.v) !== ak)), k - 1, [{ v: answer }], (a, bb) => vKey(a.v) === vKey(bb.v));
       if (wrong.length < k - 1) continue;
       const items = [
-        { html: viewSvg(answer), desc: `the view from ${VIEW_NAMES[look]}`, correct: true, meta: { view: answer } },
-        ...wrong.map((o) => ({ html: viewSvg(o.v), desc: 'a flat view', correct: false, meta: { view: o.v, why: o.why } })),
+        { html: viewSvg(answer), desc: viewWords(answer), correct: true, meta: { view: answer } },
+        ...wrong.map((o) => ({ html: viewSvg(o.v), desc: viewWords(o.v), correct: false, meta: { view: o.v, why: o.why } })),
       ];
       const kid = level <= 3;
       const WHY = [['otherSide', 'show the building from the opposite side'], ['otherView', 'show it from another side'], ['changed', 'have a tower too tall or too short'], ['recolored', 'have a tower in the wrong color']];

@@ -6,8 +6,8 @@ import {
   svg, shape, text, line, rect, arrow, questionBox, numberOption, paint, col, plural,
   COLORS, COLOR_NAMES, INK, SUB, CELL, LINE,
 } from '../core/draw.js';
+import { numberDistractors } from '../core/choices.js';
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const r1 = (n) => Math.round(n * 10) / 10;
 
 /** Attach the hidden model used by the tests. */
@@ -427,8 +427,8 @@ function generatePictureGrid(rng, level) {
     const W = n * B + (n - 1) * gap + 4;
     const stemSvg = svg(W, W, stem, `A ${n} by ${n} grid of pictures. The bottom right box is empty.`);
     const options = opts.map((o, i) => ({
-      html: svg(100, 100, pgCell(o.fig, 4, 4, 92), `Answer ${LETTERS[i]}: ${describeFig(o.fig, show)}`),
-      label: `Answer ${LETTERS[i]}: ${describeFig(o.fig, show)}`,
+      html: svg(100, 100, pgCell(o.fig, 4, 4, 92), `${describeFig(o.fig, show)}`),
+      label: String(describeFig(o.fig, show)),
     }));
 
     const kid = level <= 3;
@@ -760,21 +760,13 @@ function ngConfig(rng, level) {
   }
 }
 
-/** Pick distractor numbers: typical mistakes first, then near misses. */
+/**
+ * Pick distractor numbers: typical mistakes first, then near misses, split at random between smaller
+ * and bigger than the answer so its size does not give it away.
+ */
 function ngDistractors(rng, answer, mistakes, near, m, { min = 0, max = Infinity } = {}) {
-  const ok = (v) => Number.isInteger(v) && v >= min && v <= max && v !== answer;
-  const chosen = [];
-  const take = (list, k) => {
-    for (const v of rng.shuffle(list)) {
-      if (chosen.length >= k) break;
-      if (ok(v) && !chosen.includes(v)) chosen.push(v);
-    }
-  };
-  take(mistakes, Math.ceil((m - 1) / 2));
-  take(near, m - 1);
-  take(mistakes, m - 1);
-  for (let d = 3; chosen.length < m - 1 && d < 50; d++) take([answer + d, answer - d], m - 1);
-  return chosen;
+  const tempting = [...rng.shuffle(mistakes).slice(0, Math.ceil((m - 1) / 2)), ...rng.shuffle(near), ...rng.shuffle(mistakes)];
+  return numberDistractors(rng, answer, tempting, m, { min, max });
 }
 
 /** Magic square number grid (levels 8 to 10). */
@@ -818,7 +810,7 @@ function generateMagic(rng, cfg) {
     const p = {
       prompt: 'Every row, column and diagonal adds up to the same total. Which number goes in the box with the question mark?',
       stem: ngStem(grid, [hr, hc], false),
-      options: opts.map((v, i) => ({ html: numberOption(v), label: `Answer ${LETTERS[i]}: ${v}` })),
+      options: opts.map((v, i) => ({ html: numberOption(v), label: String(v) })),
       answer: opts.indexOf(answer),
       hint: 'Add up a full line to get the total. Then fill a line that is missing just one number, and repeat.',
       explanation: `${cap(lineName(firstLine))} adds up to ${S}, so every line does. Filling the lines that miss one number at a time gives ${answer} in the question mark box.`,
@@ -920,7 +912,7 @@ function generateNumberGrid(rng, level) {
       stem: ngStem(g, hole, cfg.dots),
       options: opts.map((v, i) => ({
         html: cfg.dots ? svg(80, 80, rect(2, 2, 76, 76, { fill: CELL, stroke: LINE, sw: 1.5, rx: 6 }) + dots(v, 6, 6, 68, 'blue'), plural(v, 'dot')) : numberOption(v),
-        label: `Answer ${LETTERS[i]}: ${v}${cfg.dots ? ' dots' : ''}`,
+        label: `${v}${cfg.dots ? ' dots' : ''}`,
       })),
       answer: opts.indexOf(answer),
       hint,
@@ -1077,8 +1069,8 @@ function generateAnalogy(rng, level) {
       prompt,
       stem: svg(256, 224, stem, `Picture A: ${describeFig(A, show)}. It becomes picture B: ${describeFig(B, show)}. Picture C: ${describeFig(C, show)}. Then a question mark.`),
       options: opts.map((f, i) => ({
-        html: svg(100, 100, figureMarkup(f, 50, 50, 100), `Answer ${LETTERS[i]}: ${describeFig(f, show)}`),
-        label: `Answer ${LETTERS[i]}: ${describeFig(f, show)}`,
+        html: svg(100, 100, figureMarkup(f, 50, 50, 100), `${describeFig(f, show)}`),
+        label: String(describeFig(f, show)),
       })),
       answer, hint, explanation, layout: 'grid',
     };

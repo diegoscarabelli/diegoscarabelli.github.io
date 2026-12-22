@@ -2,8 +2,8 @@
 // Each type has a model builder (pure data, exported for the tests) and a renderer that turns the model into a puzzle.
 import { svg, shape, text, rect, arrow, line, questionBox, numberOption, col, regPoints, plural, COLORS, INK, SUB, PAPER, LINE } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
-const LETTERS = 'ABCDEF';
 const mod = (a, m) => ((a % m) + m) % m;
 
 /** Put the answer among the wrong options in a random order. Returns { options, answer }. */
@@ -293,7 +293,7 @@ export function renderColorPattern(m) {
 
   const options = m.options.map((it, i) => ({
     html: svg(60, 60, shape(it.shape, 30, 31, 21, { color: it.color, fill: it.fill })),
-    label: `Answer ${LETTERS[i]}: ${itemWords(it, showFill)}`,
+    label: itemWords(it, showFill),
   }));
 
   const kid = m.level <= 3;
@@ -615,13 +615,13 @@ function numberTry(rng, level) {
     if (!dots) tier0.push(p.at(-1) * 2, p.at(-1) + p.at(-2));
   }
   const nOpts = level <= 2 ? 3 : level <= 5 ? 4 : level <= 8 ? 5 : 6;
-  const ok = (v) => Number.isInteger(v) && v >= min && v <= (dots ? 10 : Infinity);
-  const fallback = () => ans + rng.pick([-1, 1]) * rng.int(1, dots ? 4 : Math.max(5, Math.ceil(Math.abs(ans) * 0.2)));
-  const wrongs = chooseWrongs(rng, [tier0.filter(ok), tier1.filter(ok)], nOpts - 1, String, ans, () => {
-    const v = fallback();
-    return ok(v) ? v : null;
-  });
-  if (wrongs.length < nOpts - 1) return null;
+  // Typical mistakes first, then near misses, split at random between smaller and bigger numbers.
+  let wrongs;
+  try {
+    wrongs = numberDistractors(rng, ans, [...rng.shuffle(tier0), ...rng.shuffle(tier1)], nOpts, { min, max: dots ? 10 : Infinity });
+  } catch {
+    return null;
+  }
   const { options, answer } = shuffleIn(rng, ans, wrongs);
   return { level, rule, terms: shown, t, isMid, dots, options, answer };
 }
@@ -660,7 +660,7 @@ export function renderNumberSeries(m) {
   const stem = svg(x - 3, H + 6, parts.join(''), m.dots ? `Groups of dots: ${label}` : `Numbers: ${label}`);
   const options = m.options.map((v, i) => ({
     html: m.dots ? svg(72, 50, dotGroup(36, 25, v, 4.8), plural(v, 'dot')) : numberOption(v),
-    label: `Answer ${LETTERS[i]}: ${m.dots ? plural(v, 'dot') : v}`,
+    label: m.dots ? plural(v, 'dot') : String(v),
   }));
   const words = ruleWords(m.rule);
   const kid = m.level <= 3;
@@ -906,10 +906,7 @@ export function renderPictureSeries(m) {
   parts.push(questionBox(2 + m.frames * (size + gap), 2, size, size));
   const w = 4 + (m.frames + 1) * size + m.frames * gap;
   const stem = svg(w, size + 4, parts.join(''), `${m.frames} pictures in a row, then a question mark`);
-  const options = m.options.map((st, i) => ({
-    html: svg(104, 104, frameMarkup(2, 2, 100, m.els, st)),
-    label: `Answer ${LETTERS[i]}`,
-  }));
+  const options = m.options.map((st) => ({ html: svg(104, 104, frameMarkup(2, 2, 100, m.els, st)) }));
   const kid = m.level <= 3;
   const only = m.els.length === 1 ? m.els[0] : null;
   let prompt;

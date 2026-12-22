@@ -8,6 +8,7 @@
 // Every puzzle carries `meta` (plain data, hidden by core/hidden.js) so the tests can solve it again.
 import { svg, shape, text, rect, line, arrow, questionBox, numberOption, col, paint, plural, INK, SUB, CELL, LINE, HOLE } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
 const LETTERS = 'ABCDEF';
 const mod = (a, m) => ((a % m) + m) % m;
@@ -395,7 +396,7 @@ export function renderLetterSeries(m) {
   }
   const label = m.terms.map((it, i) => (i === m.t ? 'question mark' : termText(it))).join(', ');
   const stem = svg(w, h, parts.join(''), `Series: ${label}`);
-  const options = m.options.map((o, i) => ({ html: numberOption(termText(o)), label: `Answer ${LETTERS[i]}: ${termText(o)}` }));
+  const options = m.options.map((o, i) => ({ html: numberOption(termText(o)), label: String(termText(o)) }));
   let prompt;
   if (m.kid) prompt = m.isMid ? 'Which letter is missing?' : 'Which letter comes next?';
   else if (m.nr) prompt = m.isMid ? 'Which letter and number are missing from the series?' : 'Which letter and number come next in the series?';
@@ -583,11 +584,13 @@ function analogyTry(rng, level) {
   const okV = (v) => v !== null && isInt(v) && v >= (r.dots ? 1 : 0) && (!r.dots || v <= 10) && !preds.has(v);
   const clean = tiers.map((t) => t.filter(okV));
   const nOpts = level <= 2 ? 3 : level <= 4 ? 4 : level <= 8 ? 5 : 6;
-  const wrongs = chooseWrongs(rng, clean, nOpts - 1, (v) => v, ans, () => {
-    const v = ans + rng.int(-Math.max(3, Math.ceil(ans / 5)), Math.max(3, Math.ceil(ans / 5)));
-    return okV(v) ? v : null;
-  });
-  if (wrongs.length < nOpts - 1) return null;
+  // Typical mistakes first, then near misses, split at random between smaller and bigger numbers.
+  let wrongs;
+  try {
+    wrongs = numberDistractors(rng, ans, clean.flatMap((t) => rng.shuffle(t)), nOpts, { ok: okV });
+  } catch {
+    return null;
+  }
   const { options, answer } = shuffleIn(rng, ans, wrongs);
   return { level, rule: r, examples, x, dots: !!r.dots, maxC, options, answer };
 }
@@ -616,7 +619,7 @@ export function renderNumberAnalogy(m) {
   const stem = svg(W, H, parts.join(''), label);
   const options = m.options.map((v, i) => ({
     html: m.dots ? svg(90, 60, dotGroup(45, 30, v, 6), plural(v, 'dot')) : numberOption(v),
-    label: `Answer ${LETTERS[i]}: ${say(v)}`,
+    label: String(say(v)),
   }));
   const words = analogyWords(m.rule);
   const ans = m.options[m.answer];
@@ -790,7 +793,7 @@ export function renderCyclicGrid(m) {
     }
   }
   const stem = svg(8 + n * S, 8 + n * S, parts.join(''), `A ${n} by ${n} grid of pictures with one empty box`);
-  const options = m.options.map((f, i) => ({ html: svg(104, 104, rect(2, 2, 100, 100, { rx: 10, fill: CELL, stroke: LINE, sw: 1.5 }) + cgFigure(f, 52, 52, 100)), label: `Answer ${LETTERS[i]}: ${cgSay(f, m.vary)}` }));
+  const options = m.options.map((f, i) => ({ html: svg(104, 104, rect(2, 2, 100, 100, { rx: 10, fill: CELL, stroke: LINE, sw: 1.5 }) + cgFigure(f, 52, 52, 100)), label: String(cgSay(f, m.vary)) }));
   const kid = m.level <= 3;
   const prompt = kid ? 'Each row is the row above, moved over by one. What goes in the empty box?' : 'Each row is the row above, shifted over. Which picture fills the empty box?';
   const dir = (s) => (s === 1 ? 'one place to the right' : 'one place to the left');
@@ -950,7 +953,7 @@ function setSay(c, feats) {
 export function renderSetCards(m) {
   const CW = 100, CH = 66;
   const featWords = listWords(m.feats.map((k) => SET_WORD[k]));
-  const options = m.options.map((c, i) => ({ html: svg(CW + 4, CH + 4, setCard(c, 2, 2, CW, CH)), label: `Answer ${LETTERS[i]}: ${setSay(c, m.feats)}` }));
+  const options = m.options.map((c, i) => ({ html: svg(CW + 4, CH + 4, setCard(c, 2, 2, CW, CH)), label: String(setSay(c, m.feats)) }));
   let stem, prompt, hint, explanation;
   const ans = m.options[m.answer];
   if (m.mode === 'complete') {
@@ -1200,7 +1203,7 @@ export function renderRewrite(m) {
   const ow = Math.max(110, longest * 22 + 12);
   const options = m.options.map((c, i) => {
     const b = beadChain(c, 6, 20, 10);
-    return { html: svg(ow, 40, b.markup), label: `Answer ${LETTERS[i]}: ${say(c)}` };
+    return { html: svg(ow, 40, b.markup), label: String(say(c)) };
   });
   const ans = m.options[m.answer];
   const key = `(${m.colors.map((c) => `${BEAD_LETTER[c]} is ${c}`).join(', ')})`;
@@ -1416,7 +1419,7 @@ export function renderGray(m) {
   const stem = svg(W, H, parts.join(''), `A row of faces: ${say.join('; ')}`);
   const options = m.options.map((f, i) => ({
     html: svg(104, 104, rect(2, 2, 100, 100, { rx: 10, fill: CELL, stroke: LINE, sw: 1.5 }) + faceMarkup(f, 4, 4, 96)),
-    label: `Answer ${LETTERS[i]}: ${faceSay(f, m.feats)}`,
+    label: String(faceSay(f, m.feats)),
   }));
   const kid = m.level <= 3;
   const rule = m.noRepeat ? 'Each step changes exactly one thing, and no face comes back.' : 'Each step changes exactly one thing.';

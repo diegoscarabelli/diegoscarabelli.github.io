@@ -2,6 +2,7 @@
 // algorithms, paths and graphs, plus Beast Academy style mazes. Every answer is proved by a search
 // (breadth-first search, a robot simulation or Dijkstra) before the puzzle is returned.
 import { svg, shape, text, line, rect, arrow, col, esc, plural, INK, SUB, PAPER, CELL, LINE, ACCENT, wordOption, numberOption } from '../core/draw.js';
+import { numberDistractors } from '../core/choices.js';
 import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
@@ -830,9 +831,8 @@ function gridRoutePuzzle(rng, level) {
     const ans = dist[t];
     if (ans < 0 || (level <= 2 && ans > 7)) continue;
     if (cfg.trap && ans <= manhattan) continue;
-    const vals = [manhattan, ans + 2, ans - 1, ans + 1, ans - 2, ans + 3].filter((v) => v > 0 && v !== ans);
-    const wrong = [...new Set(vals)].slice(0, cfg.opts - 1);
-    if (wrong.length < cfg.opts - 1) continue;
+    // Counting in a straight line (through the trees) first, then near misses on both sides.
+    const wrong = numberDistractors(rng, ans, [manhattan], cfg.opts, { min: 1 });
     const cs = Math.min(54, Math.floor(290 / n));
     const ox = (320 - n * cs) / 2, oy = 6;
     let out = '';
@@ -1068,8 +1068,7 @@ function graphRoutePuzzle(rng, level) {
           const v = rng.pick(vias);
           const ans = ds[v] + dt[v];
           const through = paths.filter((p) => p.path.includes(v));
-          const vals = [bestLen, through[1] && through[1].len, ans + 1, ans - 1, ans + 2, ans + 3].filter((x) => x > 0 && x !== ans);
-          const wrong = [...new Set(vals)].slice(0, cfg.opts - 1);
+          const wrong = numberDistractors(rng, ans, [bestLen, through[1] && through[1].len], cfg.opts, { min: 1 });
           const items = [ans, ...wrong].map((x, i) => ({ html: numberOption(x), label: String(x), value: x, correct: i === 0 }));
           const { options, answer, values } = finish(rng, items);
           return {
@@ -1086,8 +1085,7 @@ function graphRoutePuzzle(rng, level) {
       }
       // Length question.
       const second = paths.find((p) => p.len > bestLen);
-      const vals = [fewest.len, second && second.len, bestLen + 1, bestLen + 2, bestLen - 1, bestLen - 2, bestLen + 3].filter((x) => x && x > 0 && x !== bestLen);
-      const wrong = [...new Set(vals)].slice(0, cfg.opts - 1);
+      const wrong = numberDistractors(rng, bestLen, [fewest.len, second && second.len], cfg.opts, { min: 1 });
       const items = [bestLen, ...wrong].map((x, i) => ({ html: numberOption(x), label: String(x), value: x, correct: i === 0 }));
       const { options, answer, values } = finish(rng, items);
       return {

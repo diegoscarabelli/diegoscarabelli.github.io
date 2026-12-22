@@ -2,10 +2,10 @@
 // Every generator keeps its model in `data` so the tests can solve each puzzle again on their own.
 
 import { svg, shape, text, line, rect, numberOption, col, plural, INK, SUB, CELL, ACCENT } from '../core/draw.js';
+import { numberDistractors } from '../core/choices.js';
 import { withHiddenModels } from '../core/hidden.js';
 
 const FAMILY = 'numbers';
-const LETTERS = 'ABCDEF';
 const r1 = (n) => Math.round(n * 10) / 10;
 
 // ---------- Shared helpers ----------
@@ -15,23 +15,13 @@ const optionCount = (level, rng) => (level <= 1 ? 3 : level <= 3 ? rng.pick([3, 
 
 /**
  * Number options: the answer plus wrong values taken first from `mistakes` (typical errors),
- * then from numbers near the answer. Values below `min` are skipped.
+ * then from numbers near the answer, split at random between smaller and bigger. Values below `min` are skipped.
  */
 function numberChoices(rng, answer, mistakes, n, min = 0) {
-  const vals = [answer];
-  const add = (v) => {
-    if (vals.length < n && Number.isInteger(v) && v >= min && !vals.includes(v)) vals.push(v);
-  };
-  rng.shuffle(mistakes.slice(0, n + 1)).forEach(add);
-  mistakes.forEach(add);
-  for (let d = 1; vals.length < n; d++) {
-    const s = rng.chance(0.5) ? 1 : -1;
-    add(answer + s * d);
-    add(answer - s * d);
-  }
-  const order = rng.shuffle(vals);
+  const tempting = rng.shuffle(mistakes.slice(0, n + 1)).concat(mistakes);
+  const order = rng.shuffle([answer, ...numberDistractors(rng, answer, tempting, n, { min })]);
   return {
-    options: order.map((v, i) => ({ html: numberOption(v), label: `Answer ${LETTERS[i]}: ${v}` })),
+    options: order.map((v) => ({ html: numberOption(v), label: String(v) })),
     answer: order.indexOf(answer),
     values: order,
   };
@@ -41,7 +31,7 @@ function numberChoices(rng, answer, mistakes, n, min = 0) {
 function pictureChoices(rng, items) {
   const order = rng.shuffle(items);
   return {
-    options: order.map((it, i) => ({ html: it.html, label: `Answer ${LETTERS[i]}: ${it.name}` })),
+    options: order.map((it) => ({ html: it.html, label: it.name })),
     answer: order.findIndex((it) => it.correct),
     values: order.map((it) => it.value),
   };

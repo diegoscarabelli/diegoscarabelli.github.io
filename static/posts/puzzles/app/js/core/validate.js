@@ -3,6 +3,7 @@
 /**
  * Return a list of problems with a puzzle; empty means valid.
  * A puzzle: { prompt, stem, options: [{ html, label? }], answer, hint, explanation, layout? }.
+ * An option's label is its screen-reader text without a letter: the app adds "A: " and so on.
  */
 export function problems(p) {
   const out = [];
