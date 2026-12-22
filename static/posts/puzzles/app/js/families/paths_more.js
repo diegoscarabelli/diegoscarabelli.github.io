@@ -5,6 +5,7 @@
 // before the puzzle is returned. Each puzzle carries `meta` (plain data) so the tests can solve it again.
 import { svg, shape, text, line, rect, arrow, col, plural, INK, SUB, PAPER, CELL, LINE, ACCENT, wordOption, numberOption } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
+import { numberDistractors } from '../core/choices.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -21,10 +22,18 @@ function letterOptions(letters, right, what) {
   return { options: sorted.map((l) => ({ html: wordOption(l), label: `${what} ${l}` })), answer: sorted.indexOf(right), values: sorted };
 }
 
-/** Number options: the answer plus up to k - 1 distinct positive wrong values, taken in order from `cands`. */
-function numberItems(ans, cands, k, unit) {
-  const wrong = [...new Set(cands.filter((v) => Number.isInteger(v) && v > 0 && v !== ans))].slice(0, k - 1);
-  if (wrong.length < k - 1) return null;
+/**
+ * Number options: the answer plus k - 1 distinct positive wrong values. Typical mistakes from `cands` come
+ * first on each side; the count below the answer is random, so its place in size order gives nothing away.
+ * Returns null when there are not enough values.
+ */
+function numberItems(rng, ans, cands, k, unit) {
+  let wrong;
+  try {
+    wrong = numberDistractors(rng, ans, cands.filter((v) => Number.isInteger(v) && v > 0), k, { min: 1 });
+  } catch {
+    return null;
+  }
   return [ans, ...wrong].map((v, i) => ({ html: numberOption(v), label: unit ? plural(v, unit) : String(v), value: v, correct: i === 0 }));
 }
 
@@ -220,7 +229,7 @@ function dagCountPuzzle(rng, level, cfg) {
     if (ans < 2 || (level <= 2 && ans > 4) || ans > 12) continue;
     // A typical slip: forgetting one branch.
     const forgot = edges.map((_, k) => dagWays(n, edges, k)[t]).filter((v) => v > 0 && v < ans);
-    const items = numberItems(ans, [rng.pick(forgot.length ? forgot : [ans - 1]), ans + 1, ans - 1, edges.length, n - 2, ans + 2], cfg.opts, 'way');
+    const items = numberItems(rng, ans, [rng.pick(forgot.length ? forgot : [ans - 1]), ans + 1, ans - 1, edges.length, n - 2, ans + 2], cfg.opts, 'way');
     if (!items) continue;
     const W = 330, H = 220;
     const xs = (c) => 30 + (c * (W - 60)) / (cols.length - 1);
@@ -245,7 +254,7 @@ function dagCountPuzzle(rng, level, cfg) {
       stem: svg(W, H, out, `A network of ${plural(n, 'dot')} joined by ${plural(edges.length, 'arrow')}, from a blue dot to a star`),
       options,
       answer,
-      layout: 'row',
+      layout: countLayout(values),
       hint: level <= 3 ? 'Trace each way with your finger. Start with the top way, then try the next one down.' : 'Write on each dot how many ways reach it: add up the numbers of the dots whose arrows point to it.',
       explanation: `There are ${plural(ans, 'way')}. The ways into each dot add up, and they add up to ${ans} at the star.`,
       meta: { kind: 'dag', n, edges, s: 0, t, values },
@@ -253,6 +262,9 @@ function dagCountPuzzle(rng, level, cfg) {
   }
   throw new Error('count paths: no network found');
 }
+
+/** Two wide columns when a number has three digits or more, so big numbers keep space around them. */
+const countLayout = (values) => (values.some((v) => Math.abs(v) >= 100) ? 'grid' : 'row');
 
 /** Right and down street segments of a w by h block grid. Corner id = y * (w + 1) + x. */
 function gridSegments(w, h) {
@@ -309,7 +321,7 @@ function gridCountPuzzle(rng, level, cfg) {
     }
     if (ans < 3 || ans > 150) continue;
     const cands = via >= 0 ? [total, a + b, ans + 1, ans - 1, ans + a, ans - b, ans + 2] : [free, ...without, ans + 1, ans - 1, ans + 2, ans - 2];
-    const items = numberItems(ans, cands, cfg.opts, 'way');
+    const items = numberItems(rng, ans, cands, cfg.opts, 'way');
     if (!items) continue;
     const cs = Math.min(70, Math.floor(270 / Math.max(w, h)));
     const ox = (330 - w * cs) / 2, oy = 22;
@@ -332,11 +344,11 @@ function gridCountPuzzle(rng, level, cfg) {
       stem: svg(330, oy + h * cs + 22, out, `A street grid of ${w} by ${h} blocks${closed.length ? ` with ${plural(closed.length, 'closed street')}` : ''}`),
       options,
       answer,
-      layout: 'row',
+      layout: countLayout(values),
       hint: via >= 0 ? 'Count the ways from the dot to the ring, then from the ring to the star. Each first part goes with each second part.' : 'Write a number on each corner: the ways from the corner on its left plus the ways from the corner above it.',
       explanation:
         via >= 0
-          ? `There are ${a} ways to the ring and ${b} ways from the ring to the star, so ${a} × ${b} = ${ans}.`
+          ? `There are ${plural(a, 'way')} to the ring and ${plural(b, 'way')} from the ring to the star, so ${a} × ${b} = ${ans}.`
           : `Adding the ways into each corner, from the top left, gives ${ans} at the star.${closed.length ? ` With no closed streets there would be ${free}.` : ''}`,
       meta: { kind: 'grid', w, h, closed, via, values },
     };
@@ -469,7 +481,7 @@ function generateBestPath(rng, level) {
       }));
     } else {
       const second = scored.find((s) => s.t !== best.t).t;
-      items = numberItems(best.t, [greedyT, second, best.t + 1, best.t - 1, total('R'.repeat(c - 1) + 'D'.repeat(r - 1)), best.t + 2], cfg.opts, least ? null : 'coin');
+      items = numberItems(rng, best.t, [greedyT, second, best.t + 1, best.t - 1, total('R'.repeat(c - 1) + 'D'.repeat(r - 1)), best.t + 2], cfg.opts, least ? null : 'coin');
       if (!items) continue;
     }
     const cs = Math.min(64, Math.floor(280 / Math.max(r, c)));
@@ -770,31 +782,37 @@ function generateVisitAll(rng, level) {
       const fromS = paths.filter((p) => p[0] === s);
       const right = rng.pick(fromS);
       // Wrong routes: one step goes through a wall, a room is missed, or a room is visited twice.
-      const wrong = [];
-      const seenKeys = new Set([right.join()]);
-      const add = (seq) => {
-        const key = seq.join();
-        if (seenKeys.has(key) || isRoute(seq, n, doors) || seq[0] !== s) return;
-        seenKeys.add(key);
-        wrong.push(seq);
-      };
-      for (let i = 1; i + 1 < n; i++) {
-        const sw = right.slice();
-        [sw[i], sw[i + 1]] = [sw[i + 1], sw[i]];
-        add(sw);
-      }
-      add([...right.slice(0, -2), right[n - 1], right[n - 2]]);
-      const short = right.slice(0, -1);
-      for (let t = 0; t < 30 && wrong.length < 12; t++) {
+      const editsOf = (base) => {
+        const out = [];
+        for (let i = 1; i + 1 < n; i++) {
+          const sw = base.slice();
+          [sw[i], sw[i + 1]] = [sw[i + 1], sw[i]];
+          out.push(sw);
+        }
         // A room visited twice: step back into a room seen two steps before.
-        const i = rng.int(2, n - 1);
-        const seq = right.slice();
-        seq[i] = right[i - 2];
-        add(seq);
-      }
-      if (rng.chance(0.5)) add([...short, short[short.length - 2]]);
-      if (wrong.length < cfg.opts - 1) continue;
-      const pickWrong = rng.shuffle(wrong).slice(0, cfg.opts - 1);
+        for (let i = 2; i < n; i++) {
+          const seq = base.slice();
+          seq[i] = base[i - 2];
+          out.push(seq);
+        }
+        const short = base.slice(0, -1);
+        out.push([...short, short[short.length - 2]]);
+        return out;
+      };
+      const seenKeys = new Set([right.join()]);
+      const fresh = (seq) => !seenKeys.has(seq.join()) && !isRoute(seq, n, doors) && seq[0] === s;
+      const wrong = rng.shuffle(editsOf(right)).filter((seq) => fresh(seq) && seenKeys.add(seq.join()));
+      const k = cfg.opts - 1;
+      if (wrong.length < k) continue;
+      // The wrong walks form a tree (I-RAVEN): a root walk m1 one slip away, some walks one more slip away
+      // from m1 that keep one of its changes, and the rest one slip away from the answer. So the answer is not
+      // the step-by-step majority of the options.
+      const root = wrong[0];
+      const changed = root.map((v, i) => (v !== right[i] ? i : -1)).filter((i) => i >= 0);
+      const kidCount = Math.ceil((k - 1) / 2);
+      const kids = rng.shuffle(editsOf(root)).filter((seq) => fresh(seq) && changed.some((i) => seq[i] === root[i]) && seenKeys.add(seq.join())).slice(0, kidCount);
+      if (kids.length < kidCount && attempt < 300) continue;
+      const pickWrong = [root, ...kids, ...wrong.slice(1)].slice(0, k);
       const seqText = (seq) => seq.map((v) => names[v]).join(' → ');
       const items = [right, ...pickWrong].map((seq, i) => ({ html: wordOption(seqText(seq)), label: `Route ${seq.map((v) => names[v]).join(', ')}`, value: seq, correct: i === 0 }));
       const { options, answer, values } = finish(rng, items);
@@ -933,7 +951,7 @@ function generateNetwork(rng, level) {
     const label = `A map of ${plural(n, 'town')} joined by ${plural(edges.length, 'possible road')}, each marked with its cost`;
     if (mode === 'count') {
       const ans = edges.length - n + 1;
-      const items = numberItems(ans, [ans + 1, ans - 1, n - 1, edges.length - n, ans + 2], cfg.opts, 'road');
+      const items = numberItems(rng, ans, [ans + 1, ans - 1, n - 1, edges.length - n, ans + 2], cfg.opts, 'road');
       if (!items) continue;
       const { options, answer, values } = finish(rng, items);
       return {
@@ -992,7 +1010,7 @@ function generateNetwork(rng, level) {
         if (connected(n, t)) swap = Math.min(swap, ans - w[j] + w[k]);
       }
     }
-    const items = numberItems(ans, [forced >= 0 ? cost : cheapest, swap, cheapest, ans + 1, ans - 1, ans + 2, ans - 2, ans + 3], cfg.opts);
+    const items = numberItems(rng, ans, [forced >= 0 ? cost : cheapest, swap, cheapest, ans + 1, ans - 1, ans + 2, ans - 2, ans + 3], cfg.opts);
     if (!items) continue;
     const { options, answer, values } = finish(rng, items);
     const fx = forced >= 0 ? ` The road ${roadName(forced)} must be one of them.` : '';

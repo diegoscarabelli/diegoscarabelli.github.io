@@ -211,11 +211,17 @@ for (const type of types) {
     answerSpread(type, 2);
     answerSpread(type, 9);
   });
-  test(`${type.id}: 200 puzzles at level 10 are fast`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) type.generate(makeRng(9000 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 1500, `${type.id} took ${ms.toFixed(0)} ms`);
+  test(`${type.id}: level 10 puzzles are fast`, () => {
+    // Per-puzzle average over a batch, after a warm-up, best of two runs: other tests running at the
+    // same time can slow one run down, so the budget (25 ms a puzzle) is generous; the aim is about 7 ms.
+    for (let i = 0; i < 10; i++) type.generate(makeRng(9000 - 1 - i), 10);
+    const run = () => {
+      const t0 = performance.now();
+      for (let i = 0; i < 100; i++) type.generate(makeRng(9000 + i), 10);
+      return (performance.now() - t0) / 100;
+    };
+    const ms = Math.min(run(), run());
+    assert.ok(ms < 25, `${type.id} took ${ms.toFixed(1)} ms a puzzle`);
   });
   test(`${type.id}: no em dashes and no hidden model in the plain puzzle`, () => {
     for (let level = 1; level <= 10; level++) {
@@ -229,4 +235,41 @@ for (const type of types) {
 test('the six types are in the paths family', () => {
   assert.deepEqual(Object.keys(byId).sort(), ['best_path', 'cheapest_network', 'count_paths', 'meeting_point', 'reachability', 'visit_all']);
   for (const t of types) assert.equal(t.family, 'paths');
+});
+
+/** True when the answer holds the strict plurality value in every part (the I-RAVEN guess works). */
+function answerIsMajority(parts, answer) {
+  for (let i = 0; i < parts[answer].length; i++) {
+    const counts = new Map();
+    for (const p of parts) counts.set(p[i], (counts.get(p[i]) || 0) + 1);
+    const mine = counts.get(parts[answer][i]);
+    for (const [v, c] of counts) if (v !== parts[answer][i] && c >= mine) return false;
+  }
+  return true;
+}
+
+test('visit_all: the right walk is not the step-by-step majority of the walks', () => {
+  const type = byId.visit_all;
+  for (const level of [1, 2, 3, 4]) {
+    let hits = 0, n = 0;
+    for (let i = 0; i < 300; i++) {
+      const p = type.generate(makeRng(level * 6007 + i), level);
+      if (p.meta.kind !== 'route') continue;
+      n++;
+      if (answerIsMajority(p.meta.values, p.answer)) hits++;
+    }
+    assert.ok(n >= 100, `level ${level}: only ${n} route puzzles`);
+    assert.ok(hits / n < 0.5, `level ${level}: the answer is the majority in ${hits} of ${n}`);
+  }
+});
+
+test('count_paths: three-digit numbers get the wide two-column layout', () => {
+  let big = 0;
+  for (let i = 0; i < 200; i++) {
+    const p = byId.count_paths.generate(makeRng(8100 + i), 10);
+    const wide = p.meta.values.some((v) => v >= 100);
+    if (wide) big++;
+    assert.equal(p.layout, wide ? 'grid' : 'row');
+  }
+  assert.ok(big > 0, 'no three-digit options at level 10');
 });

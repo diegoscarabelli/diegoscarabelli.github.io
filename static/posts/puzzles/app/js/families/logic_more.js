@@ -95,6 +95,9 @@ const say = (name, words) => `<b>${esc(name)}</b> says: “${esc(words)}”`;
 function generateTruth(rng, level) {
   const cfg = TRUTH[level - 1];
   const { n } = cfg;
+  // Whether the child who ate the cake is also the one fibber (or the one truth teller): about half the time,
+  // so "pick the fibber" is not a shortcut.
+  const selfOdd = rng.chance(0.5);
   for (let attempt = 0; attempt < 2000; attempt++) {
     const names = rng.sample(KIDS, n);
     if (cfg.mode === 'cake') {
@@ -110,6 +113,8 @@ function generateTruth(rng, level) {
       });
       if (fits.length !== 1) continue;
       const c = fits[0];
+      const odd = cakeTrue(sts[c], c) === (cfg.lies === 'truth1');
+      if (odd !== selfOdd && attempt < 1500) continue;
       const sorted = names.slice().sort();
       const items = sorted.map((nm) => ({ html: wordOption(nm), label: nm, value: nm, correct: nm === names[c] }));
       const liar = sts.filter((st) => !cakeTrue(st, c)).map((st) => names[st.s]);
@@ -933,9 +938,46 @@ function generateDirections(rng, level) {
     if (conds.length !== cfg.conds) continue;
     // Each chosen wrong picture must break exactly one direction.
     if (wrong.some((m) => conds.filter((c) => !dirHolds(c, m)).length !== 1)) continue;
-    const near = rng.shuffle(mutants.filter((m) => !wrong.includes(m))).map((m) => ({ m, f: conds.filter((c) => !dirHolds(c, m)).length })).filter((x) => x.f >= 1).sort((a, b) => a.f - b.f);
-    while (wrong.length < cfg.opts - 1 && near.length) wrong.push(near.shift().m);
-    if (wrong.length < cfg.opts - 1) continue;
+    // Wrong pictures form a tree (I-RAVEN): a root picture m1 one slip away, some pictures one more slip away
+    // from m1 that keep at least one of m1's changes, and the rest one slip away from the answer. So the answer
+    // is not the shape-by-shape majority, which could be picked without reading the sentences.
+    const k = cfg.opts - 1;
+    const breaks = (m) => conds.some((c) => !dirHolds(c, m));
+    const root = rng.pick(wrong);
+    const same = (a, b) => a.k === b.k && a.c === b.c && a.x === b.x && a.y === b.y;
+    const moved = root.items.filter((it) => !scene.items.some((o) => same(o, it)));
+    const kids = [];
+    const kidKeys = new Set([...seen]);
+    for (let t = 0; t < 80 && kids.length < Math.ceil((k - 1) / 2); t++) {
+      const s = { w, h, items: root.items.map((it) => ({ ...it })) };
+      const r = rng.int(0, cfg.colors ? 2 : 1);
+      if (r === 0) {
+        const it = rng.pick(s.items);
+        const free = cells.filter((c) => !s.items.some((o) => o.x === c % w && o.y === Math.floor(c / w)));
+        if (!free.length) continue;
+        const c = rng.pick(free);
+        it.x = c % w;
+        it.y = Math.floor(c / w);
+      } else if (r === 1) {
+        const [a, b] = rng.sample(s.items, 2);
+        [a.x, b.x, a.y, b.y] = [b.x, a.x, b.y, a.y];
+      } else {
+        const it = rng.pick(s.items);
+        it.c = rng.pick(palette.filter((c) => c !== it.c));
+      }
+      const key = sceneKey(s);
+      // A child keeps at least one shape where m1 put it.
+      if (kidKeys.has(key) || !breaks(s) || !moved.some((it) => s.items.some((o) => same(o, it)))) continue;
+      kidKeys.add(key);
+      kids.push(s);
+    }
+    if (kids.length < Math.ceil((k - 1) / 2)) continue;
+    const others = wrong.filter((m) => m !== root);
+    const near = rng.shuffle(mutants.filter((m) => !wrong.includes(m))).map((m) => ({ m, f: conds.filter((c) => !dirHolds(c, m)).length })).filter((x) => x.f >= 1).sort((a, b) => a.f - b.f).map((x) => x.m);
+    const pool = [...others, ...near].filter((m) => !kids.some((c) => sceneKey(c) === sceneKey(m)));
+    wrong.length = 0;
+    wrong.push(root, ...kids, ...pool.slice(0, k - 1 - kids.length));
+    if (wrong.length < k) continue;
     const cs = h === 1 ? 44 : w === 3 ? 40 : 34;
     const items = [scene, ...wrong.slice(0, cfg.opts - 1)].map((s, i) => ({ html: drawScene(s, cs, sceneWords(s)), label: sceneWords(s), value: sceneKey(s), correct: i === 0 }));
     const { options, answer, values } = finish(rng, items);
