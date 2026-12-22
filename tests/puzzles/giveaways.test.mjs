@@ -19,22 +19,7 @@ const INHERENT = new Set(['odd_one_out:label', 'sum_blobs:rank:L10']);
 
 // Types still being fixed in their own modules. Their checks run as todo (reported, not failing) until
 // the fix lands; then take the type out of this list.
-const PENDING = new Map([
-  ['count_paths', 'paths_more.js: answer rank among number options'],
-  ['best_path', 'paths_more.js: answer rank among number options'],
-  ['cheapest_network', 'paths_more.js: answer rank among number options'],
-  ['flow_chart', 'computing_steps.js: answer rank among number options'],
-  ['flood_fill', 'computing_steps.js: answer rank among number options'],
-  ['binary_pictures', 'computing_steps.js: answer rank among number options'],
-  ['water_jugs', 'computing_data.js: answer rank and label form'],
-  ['search_tree', 'computing_data.js: answer rank among number options'],
-  ['towers', 'computing_data.js: answer rank among number options'],
-  ['sliding_cars', 'computing_data.js: answer rank and label form'],
-  ['fillomino', 'pencil_regions.js: answer rank among number options'],
-  ['shikaku', 'pencil_regions.js: answer rank among number options'],
-  ['hive', 'pencil_regions.js: answer rank among number options'],
-  ['map_coloring', 'pencil_regions.js: answer rank among number options'],
-]);
+const PENDING = new Map([]);
 
 /** The plain number shown by a number option, or null when the option is not a plain number. */
 function numberOf(html) {
