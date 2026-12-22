@@ -176,9 +176,7 @@ function renderStart() {
   root.classList.remove('wide');
   root.innerHTML = `
 <section class="screen start" aria-labelledby="title">
-  <a class="brand" href="https://www.nospoonlabs.com" target="_top">No Spoon Labs</a>
-  <h1 class="title" id="title">Puzzles</h1>
-  <p class="intro">Logic puzzles from age 4 to adult. Pick a type and a level, then play.</p>
+  <h1 class="visually-hidden" id="title">Puzzles</h1>
   ${illustration}
   ${
     empty
@@ -196,7 +194,6 @@ function renderStart() {
         <label><input type="radio" name="mode" value="free" data-setting="mode"${s.mode === 'free' ? ' checked' : ''}><span>Free play</span></label>
         <label><input type="radio" name="mode" value="set" data-setting="mode"${s.mode === 'set' ? ' checked' : ''}><span>Set of 10</span></label>
       </div>
-      <p class="note" id="mode-note">${MODE_NOTES[s.mode]}</p>
     </fieldset>
   </div>`
   }
