@@ -1,7 +1,7 @@
 // Paths and robots: mazes, robot programs and shortest routes. Main inspiration: Bebras tasks on
 // algorithms, paths and graphs, plus Beast Academy style mazes. Every answer is proved by a search
 // (breadth-first search, a robot simulation or Dijkstra) before the puzzle is returned.
-import { svg, shape, text, line, rect, arrow, col, esc, INK, SUB, PAPER, CELL, LINE, ACCENT, wordOption, numberOption } from '../core/draw.js';
+import { svg, shape, text, line, rect, arrow, col, esc, plural, INK, SUB, PAPER, CELL, LINE, ACCENT, wordOption, numberOption } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
@@ -218,7 +218,7 @@ function mazeDoorsPuzzle(rng, level) {
         level <= 3
           ? 'Trace the path with your finger. At a dead end, go back and try another way.'
           : 'Work backward from each door until a wall stops you, or follow every branch from the start.',
-      explanation: `Door ${exit.letter} joins the ${marker === 'star' ? 'star' : 'red dot'} by a path of ${steps} steps. Walls cut off every way to the other doors.`,
+      explanation: `Door ${exit.letter} joins the ${marker === 'star' ? 'star' : 'red dot'} by a path of ${plural(steps, 'step')}. Walls cut off every way to the other doors.`,
       meta: { kind: 'maze', n, open: open.slice(), start, doors: doors.map((d) => ({ cell: d.cell, side: d.side, letter: d.letter })), values },
     };
   }
@@ -848,17 +848,17 @@ function gridRoutePuzzle(rng, level) {
     out += rect(ox, oy, n * cs, n * cs, { stroke: INK, sw: 3 });
     out += shape('circle', ox + sx * cs + cs / 2, oy + sy * cs + cs / 2, cs * 0.28, { color: 'blue', sw: 1.5 });
     out += shape('star', ox + tx * cs + cs / 2, oy + ty * cs + cs / 2, cs * 0.32, { color: 'yellow', sw: 1.5 });
-    const items = [ans, ...wrong].map((v, i) => ({ html: numberOption(v), label: `${v} steps`, value: v, correct: i === 0 }));
+    const items = [ans, ...wrong].map((v, i) => ({ html: numberOption(v), label: plural(v, 'step'), value: v, correct: i === 0 }));
     const { options, answer, values } = finish(rng, items);
     const trapText = ans > manhattan ? ` Trees are in the way, so you must go around: counting squares in a straight line gives ${manhattan}, which is too few.` : '';
     return {
       prompt: level <= 3 ? 'How many steps from the blue dot to the star? Step up, down, left or right. Trees block the way.' : 'What is the fewest number of steps from the blue dot to the star? Steps go up, down, left or right, never through a tree.',
-      stem: svg(320, oy + n * cs + 6, out, `A ${n} by ${n} grid with a blue dot, a star and ${cfg.trees} trees`),
+      stem: svg(320, oy + n * cs + 6, out, `A ${n} by ${n} grid with a blue dot, a star and ${plural(cfg.trees, 'tree')}`),
       options,
       answer,
       layout: 'row',
       hint: level <= 3 ? 'Count each square you step on. Try going around the trees on both sides.' : 'Mark how many steps each square is from the dot, ring by ring, until you reach the star.',
-      explanation: `The shortest way takes ${ans} steps.${trapText}`,
+      explanation: `The shortest way takes ${plural(ans, 'step')}.${trapText}`,
       meta: { kind: 'gridRoute', n, blocked: [...blocked], s, t, values },
     };
   }
@@ -995,7 +995,7 @@ function drawRoadMap(pts, edges, w, names, s, t, via) {
     out += `<circle cx="${p[0]}" cy="${p[1]}" r="15" fill="${fill}" ${mark ? 'fill-opacity="0.55"' : ''} stroke="${INK}" stroke-width="2.5"/>`;
     out += text(p[0], p[1], names[i], { size: 15 });
   });
-  return svg(340, 250, out, `A map of ${pts.length} towns joined by ${edges.length} roads, each marked with its length`);
+  return svg(340, 250, out, `A map of ${plural(pts.length, 'town')} joined by ${plural(edges.length, 'road')}, each marked with its length`);
 }
 
 function graphRoutePuzzle(rng, level) {

@@ -2,6 +2,7 @@
 // No accounts and no server: settings and the score stay in this browser (see js/ui/store.js).
 import { makeRng, randomSeed } from './core/rng.js';
 import { problems } from './core/validate.js';
+import { plural } from './core/draw.js';
 import { initTheme } from './ui/theme.js';
 import { icons, illustration } from './ui/icons.js';
 import * as store from './ui/store.js';
@@ -34,7 +35,6 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const triesFor = (level) => (level <= 3 ? 3 : 2);
 /** Tries for one puzzle: always fewer than its options, so a player can never reach the answer by elimination. */
 const allowedTries = (level, nOptions) => Math.max(1, Math.min(triesFor(level), nOptions - 1));
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function announce(msg) {
   announcer.textContent = '';
@@ -508,10 +508,22 @@ function hint() {
   renderDock();
 }
 
+/**
+ * Count an unfinished puzzle that is being left (skip, exit, settings change): after a wrong try it counts as
+ * wrong; with no tries yet it is not counted. Returns true when it counted the puzzle.
+ */
+function settleWrong() {
+  const c = state.current;
+  if (!c || c.done || c.wrong.size === 0) return false;
+  c.done = true;
+  record('wrong');
+  return true;
+}
+
 function skip() {
   const c = state.current;
   if (!c || c.done) return;
-  record('skipped');
+  if (!settleWrong()) record('skipped');
   next();
 }
 
@@ -521,6 +533,7 @@ function next() {
 }
 
 function exit() {
+  if (state.screen === 'puzzle') settleWrong();
   if (state.session && played(state.session) > 0) renderSummary();
   else renderStart();
 }
@@ -585,16 +598,12 @@ root.addEventListener('change', (e) => {
   }
   saveSettings();
   if (state.screen === 'puzzle' && state.session.mode === 'free' && key !== 'mode') {
-    const c = state.current;
-    if (c && !c.done && c.wrong.size > 0) {
-      c.done = true;
-      record('wrong');
-    }
+    settleWrong();
     newPuzzle({ fromSettings: true });
   }
 });
 
-// Keyboard: 1-6 select, Enter check or next, H hint, S skip, Escape close the sheet.
+// Keyboard: 1-6 select, Enter check or next, H hint, S skip (not while a sheet is open), Escape close the sheet.
 document.addEventListener('keydown', (e) => {
   if (state.screen !== 'puzzle' || !state.current || e.altKey || e.ctrlKey || e.metaKey) return;
   const t = e.target;
@@ -621,7 +630,7 @@ document.addEventListener('keydown', (e) => {
     }
   } else if (k === 'h' || k === 'H') {
     hint();
-  } else if (k === 's' || k === 'S') {
+  } else if ((k === 's' || k === 'S') && !c.sheet) {
     skip();
   }
 });

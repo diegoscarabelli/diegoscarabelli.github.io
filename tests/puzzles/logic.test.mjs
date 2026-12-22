@@ -105,6 +105,10 @@ function checkSudoku(p, level) {
   assert.equal(sol[m.star], m.value);
   assert.equal(answerLabel(p), String(m.value));
   assert.equal(p.options.length, m.n);
+  // A 1-cell sum cage gives its number away, so there are none, and the star is never alone in a cage.
+  for (const cg of m.cages) assert.ok(cg.cells.length >= 2, `mini_sudoku level ${level}: 1-cell cage`);
+  const starCage = m.cages.find((cg) => cg.cells.includes(m.star));
+  if (m.cages.length) assert.ok(starCage && starCage.cells.length >= 2, 'star is alone in a cage');
   // Level 7+: the star is not forced by its own row and column.
   if (level >= 7) {
     const r = Math.floor(m.star / m.n), c = m.star % m.n;

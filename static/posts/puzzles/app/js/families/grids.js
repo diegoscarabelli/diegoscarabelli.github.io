@@ -3,7 +3,7 @@
 // Every generator also attaches a hidden, non-enumerable `model` to the puzzle (the attribute values of
 // each cell and option, and the rules). The app ignores it; the tests use it to prove the answer.
 import {
-  svg, shape, text, line, rect, arrow, questionBox, numberOption, paint, col,
+  svg, shape, text, line, rect, arrow, questionBox, numberOption, paint, col, plural,
   COLORS, COLOR_NAMES, INK, SUB, CELL, LINE,
 } from '../core/draw.js';
 
@@ -63,7 +63,7 @@ const FILL_WORD = { solid: 'solid', pale: 'light', outline: 'hollow' };
 const SIZE_F = { small: 0.58, medium: 0.79, large: 1 };
 const COUNT_LAYOUT = {
   1: [[0, 0]],
-  2: [[-0.25, 0], [0.25, 0]],
+  2: [[-0.23, 0], [0.23, 0]],
   3: [[0, -0.21], [-0.25, 0.2], [0.25, 0.2]],
   4: [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]],
   5: [[-0.26, -0.26], [0.26, -0.26], [0, 0], [-0.26, 0.26], [0.26, 0.26]],
@@ -312,13 +312,17 @@ function pgConfig(rng, level) {
   return { n, m, t, rules };
 }
 
-/** One grid cell: frame, edge lines and the figure. */
+/**
+ * One grid cell: frame, edge lines and the figure. The edge lines lie on the cell frame itself, so they
+ * never cross the shapes (the widest layouts reach about 0.06 of the cell from the frame).
+ */
 function pgCell(f, x, y, B) {
-  const i = B * 0.1;
+  const i = 2.25; // half the bar width: the bar sits just inside the frame
+  const e = 6; // stop short of the rounded corners
   let s = rect(x, y, B, B, { fill: CELL, stroke: LINE, sw: 1.5, rx: 6 });
   const bars = [
-    [x + i, y + i, x + B - i, y + i], [x + B - i, y + i, x + B - i, y + B - i],
-    [x + i, y + B - i, x + B - i, y + B - i], [x + i, y + i, x + i, y + B - i],
+    [x + e, y + i, x + B - e, y + i], [x + B - i, y + e, x + B - i, y + B - e],
+    [x + e, y + B - i, x + B - e, y + B - i], [x + i, y + e, x + i, y + B - e],
   ];
   bars.forEach((b, k) => { if (f.lines & (1 << k)) s += line(...b, { color: INK, sw: 4.5 }); });
   return s + figureMarkup(f, x + B / 2, y + B / 2, B);
@@ -915,7 +919,7 @@ function generateNumberGrid(rng, level) {
       prompt,
       stem: ngStem(g, hole, cfg.dots),
       options: opts.map((v, i) => ({
-        html: cfg.dots ? svg(80, 80, rect(2, 2, 76, 76, { fill: CELL, stroke: LINE, sw: 1.5, rx: 6 }) + dots(v, 6, 6, 68, 'blue'), `${v} dots`) : numberOption(v),
+        html: cfg.dots ? svg(80, 80, rect(2, 2, 76, 76, { fill: CELL, stroke: LINE, sw: 1.5, rx: 6 }) + dots(v, 6, 6, 68, 'blue'), plural(v, 'dot')) : numberOption(v),
         label: `Answer ${LETTERS[i]}: ${v}${cfg.dots ? ' dots' : ''}`,
       })),
       answer: opts.indexOf(answer),

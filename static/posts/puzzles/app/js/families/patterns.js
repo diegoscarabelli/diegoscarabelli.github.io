@@ -1,11 +1,10 @@
 // Patterns and series family: color patterns, number series and picture series.
 // Each type has a model builder (pure data, exported for the tests) and a renderer that turns the model into a puzzle.
-import { svg, shape, text, rect, arrow, line, questionBox, numberOption, col, regPoints, COLORS, INK, SUB, PAPER, LINE } from '../core/draw.js';
+import { svg, shape, text, rect, arrow, line, questionBox, numberOption, col, regPoints, plural, COLORS, INK, SUB, PAPER, LINE } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEF';
 const mod = (a, m) => ((a % m) + m) % m;
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Put the answer among the wrong options in a random order. Returns { options, answer }. */
 function shuffleIn(rng, answer, wrongs) {

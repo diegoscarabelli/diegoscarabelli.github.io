@@ -17,6 +17,9 @@ export const CELL = 'var(--pz-cell)';
 export const LINE = 'var(--pz-line)';
 export const ACCENT = 'var(--pz-accent)';
 
+/** A count with its noun: plural(1, 'dot') is "1 dot", plural(3, 'dot') is "3 dots". */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 /** Escape text for use inside SVG or HTML. */
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -31,11 +34,17 @@ export function svg(w, h, content, label) {
   return `<svg viewBox="0 0 ${r1(w)} ${r1(h)}" width="${r1(w)}" height="${r1(h)}" ${a11y}>${content}</svg>`;
 }
 
-/** Style attributes for a filled shape. fill: 'solid' | 'outline' | 'pale'. */
+/**
+ * Style attributes for a filled shape. fill:
+ * 'solid' (the color), 'outline' (hollow, a stroke in the color's readable line shade),
+ * 'pale' (the "light" fill: the color mixed toward white in both themes),
+ * 'glass' (the color, see-through, for shapes that overlap; never named to the player).
+ */
 export function paint(color, fill = 'solid', sw = 2) {
   const c = col(color);
-  if (fill === 'outline') return `fill="none" stroke="${c}" stroke-width="${sw + 1.5}"`;
-  if (fill === 'pale') return `fill="${c}" fill-opacity="0.35" stroke="${INK}" stroke-width="${sw}"`;
+  if (fill === 'outline') return `fill="none" stroke="var(--pz-${color}-line)" stroke-width="${sw + 1.5}"`;
+  if (fill === 'pale') return `fill="var(--pz-${color}-pale)" stroke="${INK}" stroke-width="${sw}"`;
+  if (fill === 'glass') return `fill="${c}" fill-opacity="0.55" stroke="${INK}" stroke-width="${sw}"`;
   return `fill="${c}" stroke="${INK}" stroke-width="${sw}"`;
 }
 
@@ -67,7 +76,7 @@ export const SHAPE_NAMES = { circle: 'circle', square: 'square', triangle: 'tria
 
 /**
  * One shape centered at (cx, cy) with radius r.
- * opts: { color, fill: 'solid'|'outline'|'pale', rot (degrees), sw (stroke width) }.
+ * opts: { color, fill: 'solid'|'outline'|'pale'|'glass', rot (degrees), sw (stroke width) }.
  */
 export function shape(kind, cx, cy, r, opts = {}) {
   const { color = 'blue', fill = 'solid', rot = 0, sw = 2 } = opts;

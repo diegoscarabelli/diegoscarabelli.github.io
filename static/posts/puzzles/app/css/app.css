@@ -34,6 +34,20 @@
   --pz-blue: #2f7fe0;
   --pz-red: #d62839;
   --pz-purple: #7a3db8;
+  /* Hollow ("outline") strokes: at least 3:1 against the cells and option cards. */
+  --pz-yellow-line: #aa8200;
+  --pz-green-line: #3a9c38;
+  --pz-orange-line: #d06f0e;
+  --pz-blue-line: var(--pz-blue);
+  --pz-red-line: var(--pz-red);
+  --pz-purple-line: var(--pz-purple);
+  /* "Light" ("pale") fills: each color mixed toward white, so they read lighter than solid. */
+  --pz-yellow-pale: #ffeeb6;
+  --pz-green-pale: #c1e9c0;
+  --pz-orange-pale: #f9d3ac;
+  --pz-blue-pale: #b0cef3;
+  --pz-red-pale: #efadb4;
+  --pz-purple-pale: #ccb5e4;
   --pz-ink: #161209;
   --pz-sub: #5a5a66;
   --pz-paper: #ffe39a;
@@ -80,6 +94,18 @@
   --pz-blue: #4c9aff;
   --pz-red: #ef4e5c;
   --pz-purple: #a77be6;
+  --pz-yellow-line: var(--pz-yellow);
+  --pz-green-line: var(--pz-green);
+  --pz-orange-line: var(--pz-orange);
+  --pz-blue-line: var(--pz-blue);
+  --pz-red-line: var(--pz-red);
+  --pz-purple-line: var(--pz-purple);
+  --pz-yellow-pale: #ffeca6;
+  --pz-green-pale: #b7e9b4;
+  --pz-orange-pale: #ffcc9e;
+  --pz-blue-pale: #a6ccff;
+  --pz-red-pale: #f7a6ae;
+  --pz-purple-pale: #d3bdf2;
   --pz-ink: #e6e6ec;
   --pz-sub: #a9a9b3;
   --pz-paper: #c9ad5c;
@@ -669,6 +695,7 @@ button {
   align-items: center;
   justify-content: center;
   max-width: 100%;
+  min-width: 0;
   transition: opacity 0.15s ease;
 }
 .option .art svg {
@@ -737,10 +764,18 @@ button {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* Words shrink with their option (the option is a size container) and break across lines rather than clip. */
+.option {
+  container-type: inline-size;
+}
 .pz-word {
-  font-size: 19px;
+  display: block;
+  max-width: 100%;
+  font-size: clamp(14px, 19cqi, 19px);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 /* Bottom bar and feedback sheet */

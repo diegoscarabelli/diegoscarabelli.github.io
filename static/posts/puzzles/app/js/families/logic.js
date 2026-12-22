@@ -371,11 +371,14 @@ function solveGrid(model, grid, limit = 2, rng = null) {
   return { count, first };
 }
 
-/** In which round of simple house reasoning (naked and hidden singles in rows, columns, boxes) the cell gets fixed. */
+/**
+ * In which round of simple single-cell reasoning (naked and hidden singles in rows, columns, boxes, with
+ * cage sums limiting each cell) the cell gets fixed. Greater-than signs are left out on purpose.
+ */
 function singlesRound(model, start, cell, box) {
   const { n, N } = model;
   const g = start.slice();
-  const plain = gridModel({ n, box });
+  const plain = gridModel({ n, box, cages: model.cages });
   const houses = [];
   for (let r = 0; r < n; r++) houses.push([...Array(n).keys()].map((c) => r * n + c));
   for (let c = 0; c < n; c++) houses.push([...Array(n).keys()].map((r) => r * n + c));
@@ -473,9 +476,29 @@ function randomCages(rng, n, sol, maxSize) {
       taken[pick] = true;
       cells.push(pick);
     }
-    cages.push({ cells: cells.sort((a, b) => a - b), sum: cells.reduce((s, c) => s + sol[c], 0) });
+    cages.push(cells);
   }
-  return cages;
+  // A 1-cell cage gives its number away: join each one to its smallest neighboring cage.
+  const cageOf = new Array(N).fill(-1);
+  cages.forEach((cells, k) => cells.forEach((c) => { cageOf[c] = k; }));
+  cages.forEach((cells, k) => {
+    if (cells.length !== 1) return;
+    const c = cells[0], r = Math.floor(c / n), col = c % n;
+    let best = -1;
+    for (const [dr, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const rr = r + dr, kk = col + dk;
+      if (rr < 0 || rr >= n || kk < 0 || kk >= n) continue;
+      const o = cageOf[rr * n + kk];
+      if (o !== k && (best < 0 || cages[o].length < cages[best].length)) best = o;
+    }
+    cages[best].push(c);
+    cageOf[c] = best;
+    cages[k] = [];
+  });
+  return cages.filter((cells) => cells.length).map((cells) => ({
+    cells: cells.sort((a, b) => a - b),
+    sum: cells.reduce((s, c) => s + sol[c], 0),
+  }));
 }
 
 /** Set of given values that a cell's houses show (row, column, and box if asked). */
@@ -500,6 +523,9 @@ function starCandidates(cfg, model, givens, rowGiven) {
   const out = [];
   for (let i = 0; i < n * n; i++) {
     if (givens[i]) continue;
+    // A star alone in a sum cage would be given away by the cage's sum.
+    const cg = model.cageOf[i];
+    if (cg >= 0 && model.cages[cg].cells.length === 1) continue;
     const r = Math.floor(i / n), c = i % n;
     const rowFull = rowGiven(r) === n - 1;
     let colCount = 0;
@@ -577,7 +603,8 @@ function drawGrid(cfg, g, star) {
       for (let r = bh; r < n; r += bh) c += line(ox, Y(r), ox + total, Y(r), { sw: 3 });
     }
   }
-  // Cages: dashed borders inside the cells, with the sum in the top-left corner.
+  // Cages: dashed borders inside the cells, with the sum in the top-left corner (drawn last, over the star).
+  let labels = '';
   if (g.cages.length) {
     const ins = 5;
     const cageOf = g.model.cageOf;
@@ -595,8 +622,8 @@ function drawGrid(cfg, g, star) {
       }
       const f = cg.cells[0];
       const fr = Math.floor(f / n), fk = f % n;
-      c += `<rect x="${(X(fk) + ins + 1).toFixed(1)}" y="${(Y(fr) + ins + 1).toFixed(1)}" width="${(String(cg.sum).length * 8 + 6)}" height="15" fill="${CELL}"/>`;
-      c += text(X(fk) + ins + 4, Y(fr) + ins + 9, String(cg.sum), { size: 13, anchor: 'start', weight: 700 });
+      labels += `<rect x="${(X(fk) + ins + 1).toFixed(1)}" y="${(Y(fr) + ins + 1).toFixed(1)}" width="${(String(cg.sum).length * 8 + 6)}" height="15" fill="${CELL}"/>`;
+      labels += text(X(fk) + ins + 4, Y(fr) + ins + 9, String(cg.sum), { size: 13, anchor: 'start', weight: 700 });
     });
   }
   // Greater-than signs in the gaps. The open side faces the bigger number.
@@ -615,12 +642,17 @@ function drawGrid(cfg, g, star) {
   }
   for (let i = 0; i < n * n; i++) {
     const r = Math.floor(i / n), k = i % n;
-    const cx = X(k) + s / 2, cy = Y(r) + s / 2 + (g.cages.length ? 3 : 0);
-    if (g.givens[i]) c += text(cx, cy, String(g.givens[i]), { size: s * 0.48 });
-    if (i === star) c += shape('star', cx, cy, s * 0.28, { color: 'yellow', sw: 2 });
+    // In a cage grid numbers and the star sit lower and smaller so the corner sum stays clear.
+    const caged = g.cages.length > 0;
+    const cx = X(k) + s / 2, cy = Y(r) + (caged ? s * 0.62 : s / 2);
+    if (g.givens[i]) c += text(caged ? X(k) + s * 0.56 : cx, cy, String(g.givens[i]), { size: s * (caged ? 0.42 : 0.48) });
+    if (i === star) c += caged
+      ? shape('star', X(k) + s * 0.56, cy, s * 0.22, { color: 'yellow', sw: 2 })
+      : shape('star', cx, cy, s * 0.28, { color: 'yellow', sw: 2 });
   }
-  const kindWords = variant === 'greater' ? 'with greater-than signs' : variant === 'sum' ? 'with sum cages' : box ? `with ${box[0]} by ${box[1]} boxes` : '';
-  const label = `A ${n} by ${n} number grid ${kindWords}. Row ${Math.floor(star / n) + 1}, column ${(star % n) + 1} has a star.`;
+  c += labels;
+  const kindWords = variant === 'greater' ? ' with greater-than signs' : variant === 'sum' ? ' with sum cages' : box ? ` with ${box[0]} by ${box[1]} boxes` : '';
+  const label = `A ${n} by ${n} number grid${kindWords}. Row ${Math.floor(star / n) + 1}, column ${(star % n) + 1} has a star.`;
   return svg(340, total + 20, c, label);
 }
 

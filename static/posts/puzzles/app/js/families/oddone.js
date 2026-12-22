@@ -8,7 +8,7 @@
 // when a check over every property proves the answer is the single right one (see oddOneCheck
 // and groupCheck); otherwise it is built again with the same seed stream.
 
-import { svg, shape, paint, col, regPoints, cells, rect, INK, SUB, PAPER_LINE } from '../core/draw.js';
+import { svg, shape, paint, col, regPoints, cells, rect, plural, INK, SUB, PAPER_LINE } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
 
 const LETTERS = 'ABCDEF';
@@ -393,8 +393,8 @@ function dotsRule(rng, d, colorsVary) {
     },
     otherVal: (r) => d + r.pick([-1, 1]),
     hint: () => 'Count the sides of each shape. Then count the dots inside it.',
-    explainOdd: (f) => `Every other shape ${DIFF_PHRASE[d]}. This ${f.kind} has ${SIDES[f.kind]} sides and ${f.dots} ${f.dots === 1 ? 'dot' : 'dots'}.`,
-    explainGroup: (f) => `Each of the three ${DIFF_PHRASE[d]}. Only this option does too: a ${f.kind} with ${SIDES[f.kind]} sides and ${f.dots} dots.`,
+    explainOdd: (f) => `Every other shape ${DIFF_PHRASE[d]}. This ${f.kind} has ${SIDES[f.kind]} sides and ${plural(f.dots, 'dot')}.`,
+    explainGroup: (f) => `Each of the three ${DIFF_PHRASE[d]}. Only this option does too: a ${f.kind} with ${SIDES[f.kind]} sides and ${plural(f.dots, 'dot')}.`,
   };
 }
 

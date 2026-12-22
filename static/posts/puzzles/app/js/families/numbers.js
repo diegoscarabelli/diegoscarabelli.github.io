@@ -1,7 +1,7 @@
 // Numbers family: shape equations, balance scales, counting and dice.
 // Every generator keeps its model in `data` so the tests can solve each puzzle again on their own.
 
-import { svg, shape, text, line, rect, numberOption, col, INK, SUB, CELL, ACCENT } from '../core/draw.js';
+import { svg, shape, text, line, rect, numberOption, col, plural, INK, SUB, CELL, ACCENT } from '../core/draw.js';
 import { withHiddenModels } from '../core/hidden.js';
 
 const FAMILY = 'numbers';
@@ -47,7 +47,6 @@ function pictureChoices(rng, items) {
   };
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Distinct (kind, color) pairs for objects that stand for unknowns. */
 const OBJ_KINDS = ['triangle', 'circle', 'square', 'star', 'heart', 'hexagon'];
@@ -487,10 +486,10 @@ function genBalanceScales(rng, level) {
     const answer = askValue(t.ask, t.w);
     const objs = pickObjects(rng, k);
     const H = 116 * models.length;
-    const stem = svg(320, H, models.map((m, i) => drawScale(m, i * 116, objs, kg)).join(''), `${models.length} balanced scale${models.length > 1 ? 's' : ''}: ` + models.map((m) => `${[...m.left].map((c) => objs[c.charCodeAt(0) - 65].kind).join(' and ') || 'nothing'}${m.extraL ? ` and ${m.extraL} ${kg ? 'kg' : 'cubes'}` : ''} balance ${[...m.right].map((c) => objs[c.charCodeAt(0) - 65].kind).join(' and ')}${m.extraR ? `${m.right ? ' and ' : ''}${m.extraR} ${kg ? 'kg' : 'cubes'}` : ''}`).join('; '));
+    const stem = svg(320, H, models.map((m, i) => drawScale(m, i * 116, objs, kg)).join(''), `${plural(models.length, 'balanced scale')}: ` + models.map((m) => `${[...m.left].map((c) => objs[c.charCodeAt(0) - 65].kind).join(' and ') || 'nothing'}${m.extraL ? ` and ${kg ? `${m.extraL} kg` : plural(m.extraL, 'cube')}` : ''} balance ${[...m.right].map((c) => objs[c.charCodeAt(0) - 65].kind).join(' and ')}${m.extraR ? `${m.right ? ' and ' : ''}${kg ? `${m.extraR} kg` : plural(m.extraR, 'cube')}` : ''}`).join('; '));
     const unit = kg ? 'kg' : 'cubes';
     const nm = (i) => objs[i].kind;
-    const weightsText = (base) => objs.map((o, i) => `a ${o.kind} weighs ${t.w[i] / base} ${kg ? 'kg' : t.w[i] / base === 1 ? 'cube' : 'cubes'}`).join(', ');
+    const weightsText = (base) => objs.map((o, i) => `a ${o.kind} weighs ${kg ? `${t.w[i] / base} kg` : plural(t.w[i] / base, 'cube')}`).join(', ');
     const n = optionCount(level, rng);
     let prompt, ch, explanation;
     const ask = t.ask;
@@ -511,14 +510,14 @@ function genBalanceScales(rng, level) {
       const counts = models.map((m) => Math.max(m.left.length, m.right.length));
       ch = numberChoices(rng, answer, [counts.reduce((a, b) => a + b, 0), ...counts, answer + 1, answer - 1], n, 1);
       const base = t.w[of];
-      explanation = `Count everything in ${nm(of)}s: ${objs.map((o, j) => (j === of ? '' : `a ${o.kind} is ${plural(t.w[j] / base, nm(of))}`)).filter(Boolean).join(', ')}. So one ${nm(per)} balances ${answer} ${nm(of)}s.`;
+      explanation = `Count everything in ${nm(of)}s: ${objs.map((o, j) => (j === of ? '' : `a ${o.kind} is ${plural(t.w[j] / base, nm(of))}`)).filter(Boolean).join(', ')}. So one ${nm(per)} balances ${plural(answer, nm(of))}.`;
     } else {
       const heavy = ask[0] === 'heavy';
       prompt = `The scales are balanced. Which shape is the ${heavy ? 'heaviest' : 'lightest'}?`;
       const minW = Math.min(...t.w);
       ch = pictureChoices(rng, objs.map((o, j) => ({ html: objectPicture(o), name: o.kind, value: j, correct: j === answer })));
       const whole = t.w.every((x) => x % minW === 0);
-      const parts = objs.map((o, j) => (whole ? (t.w[j] === minW ? '' : `a ${o.kind} is ${plural(t.w[j] / minW, nm(t.w.indexOf(minW)))}`) : `a ${o.kind} is ${t.w[j]} parts`)).filter(Boolean).join(', ');
+      const parts = objs.map((o, j) => (whole ? (t.w[j] === minW ? '' : `a ${o.kind} is ${plural(t.w[j] / minW, nm(t.w.indexOf(minW)))}`) : `a ${o.kind} is ${plural(t.w[j], 'part')}`)).filter(Boolean).join(', ');
       explanation = whole
         ? `Count every shape in ${nm(t.w.indexOf(minW))}s: ${parts}. The ${nm(answer)} is the ${heavy ? 'heaviest' : 'lightest'}.`
         : `Give the shapes weights that fit every scale: ${parts}. The ${nm(answer)} is the ${heavy ? 'heaviest' : 'lightest'}.`;
@@ -666,7 +665,7 @@ function countObjects(rng, level, n) {
     for (const i of order) {
       const o = objs[i];
       const rot = level >= 3 && (o.kind === 'triangle' || o.kind === 'star') ? rng.int(-30, 30) : 0;
-      out += shape(o.kind, pts[i][0], pts[i][1], r, { color: o.color, fill: overlap ? 'pale' : 'solid', rot });
+      out += shape(o.kind, pts[i][0], pts[i][1], r, { color: o.color, fill: overlap ? 'glass' : 'solid', rot });
     }
     const answer = objs.filter((o) => o.kind === target && (!targetColor || o.color === targetColor)).length;
     const allKind = objs.filter((o) => o.kind === target).length;
@@ -714,7 +713,7 @@ function countFigure(rng, level, n) {
     const segs = fanFigure(rng, k, m);
     answer = countTriangles(segs);
     smallest = (k + 1) * (m + 1);
-    stem = svg(320, 222, segs.map((s) => line(...s, { sw: 3 })).join(''), `A triangle cut by ${k} lines from the top${m ? ` and ${m} lines across` : ''}`);
+    stem = svg(320, 222, segs.map((s) => line(...s, { sw: 3 })).join(''), `A triangle cut by ${plural(k, 'line')} from the top${m ? ` and ${plural(m, 'line')} across` : ''}`);
     data = { mode: 'triangles', k, m, segs };
     hint = 'Count the small triangles first, then triangles made of two, three and more pieces.';
   } else {
@@ -733,7 +732,7 @@ function countFigure(rng, level, n) {
     answer = countGridShapes(g, kind === 'rectangles');
     smallest = unitCells(g);
     const d = drawGrid(g);
-    stem = svg(d.W, d.H, d.out, `A grid figure of ${w} by ${h} squares${removals ? ` with ${removals} lines missing` : ''}`);
+    stem = svg(d.W, d.H, d.out, `A grid figure of ${w} by ${h} squares${removals ? ` with ${plural(removals, 'line')} missing` : ''}`);
     data = { mode: kind, grid: g };
     hint = kind === 'squares' ? 'Count the small squares, then squares of 2 by 2, then bigger ones.' : 'A square is a rectangle too. Count rectangles of each size: 1 by 1, 1 by 2, 2 by 1 and so on.';
   }
@@ -886,7 +885,7 @@ function genDice(rng, level) {
   if (mode === 'pick') {
     const t = rng.int(1, 6);
     const others = rng.sample([1, 2, 3, 4, 5, 6].filter((x) => x !== t && Math.abs(x - t) <= 2), n - 1);
-    const ch = pictureChoices(rng, [t, ...others].map((v) => ({ html: facePic(v), name: `${v} dots`, value: v, correct: v === t })));
+    const ch = pictureChoices(rng, [t, ...others].map((v) => ({ html: facePic(v), name: plural(v, 'dot'), value: v, correct: v === t })));
     return { ...base, layout: 'grid', prompt: `Which die shows ${plural(t, 'dot')}?`, stem: '', options: ch.options, answer: ch.answer, hint: 'Count the dots on each die.', explanation: `This die has ${plural(t, 'dot')}.`, data: { mode, target: t, values: ch.values } };
   }
   if (mode === 'add2' || mode === 'add3') {
@@ -901,7 +900,7 @@ function genDice(rng, level) {
     const t = rng.int(1, 5);
     const pool = [t, t + 2, t - 1, t + 3].filter((x) => x >= 1 && x <= 6 && x !== t + 1);
     const vals = [t + 1, ...pool].slice(0, n);
-    const ch = pictureChoices(rng, vals.map((v) => ({ html: facePic(v), name: `${v} dots`, value: v, correct: v === t + 1 })));
+    const ch = pictureChoices(rng, vals.map((v) => ({ html: facePic(v), name: plural(v, 'dot'), value: v, correct: v === t + 1 })));
     return { ...base, layout: 'grid', prompt: 'Which die has one more dot than this die?', stem: row([t]), options: ch.options, answer: ch.answer, hint: `Count the dots, then count one more.`, explanation: `This die has ${plural(t, 'dot')}. One more is ${t + 1}.`, data: { mode, target: t + 1, values: ch.values } };
   }
   if (mode === 'diff') {
@@ -919,7 +918,7 @@ function genDice(rng, level) {
     const shown = vals.map((v, i) => (i === miss ? 0 : v));
     const answer = vals[miss];
     const cands = [answer, answer + 1, answer - 1, answer + 2, answer - 2, 7 - answer].filter((x, i, arr) => x >= 1 && x <= 6 && arr.indexOf(x) === i).slice(0, n);
-    const ch = pictureChoices(rng, cands.map((v) => ({ html: facePic(v), name: `${v} dots`, value: v, correct: v === answer })));
+    const ch = pictureChoices(rng, cands.map((v) => ({ html: facePic(v), name: plural(v, 'dot'), value: v, correct: v === answer })));
     return { ...base, layout: 'grid', prompt: `The dice add up to ${total}. Which die is missing?`, stem: row(shown, `= ${total}`), options: ch.options, answer: ch.answer, hint: 'Add the dice you can see. How many more do you need?', explanation: `The dice you see make ${total - answer}. ${total} \u2212 ${total - answer} = ${answer}.`, data: { mode, dice: vals, total, values: ch.values } };
   }
   if (mode === 'bottoms') {
