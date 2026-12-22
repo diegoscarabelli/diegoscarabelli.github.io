@@ -201,7 +201,6 @@ function renderStart() {
   </div>`
   }
   <div class="dock">
-    <p class="privacy">${icons.lock(15)}<span>No account. Your score stays in this browser only.</span></p>
     <button class="btn btn-primary btn-block" type="button" data-action="start"${empty ? ' disabled' : ''}>Start</button>
   </div>
 </section>`;
@@ -428,7 +427,7 @@ function renderSummary() {
   <div class="dock stack">
     <button class="btn btn-primary btn-block" type="button" data-action="${isSet ? 'another-set' : 'keep-playing'}">${isSet ? 'Play another set' : 'Keep playing'}</button>
     <button class="btn btn-outline btn-block" type="button" data-action="home">Back to start</button>
-    <p class="privacy">${icons.lock(15)}<span>Saved in this browser only.</span><button class="link-btn" type="button" data-action="reset">Reset score</button></p>
+    <p class="privacy"><button class="link-btn" type="button" data-action="reset">Reset score</button></p>
   </div>
 </section>`;
   scrollToTop();
