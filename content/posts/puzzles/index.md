@@ -35,15 +35,17 @@ There are no accounts. Your score stays in your own browser, and the reset link 
 
 ## What is inside
 
-The puzzles come in seven families:
+There are 91 puzzle types in nine families:
 
-1. **Shapes in space**: turned shapes, mirror images, paper folding, cube nets, shadows, and pieces that fit together.
-2. **Patterns and series**: color patterns, number series and pictures that change step by step.
-3. **Grids and rules**: picture grids in the style of [Raven's matrices](https://en.wikipedia.org/wiki/Raven%27s_Progressive_Matrices), number grids and picture analogies.
-4. **Odd one out**: find the picture that does not belong, or the one that follows the same rule as a group.
-5. **Numbers**: shape equations, balance scales, counting and dice.
-6. **Paths and robots**: mazes, robot programs and shortest routes.
-7. **Logic**: who stands where from a list of clues, mini sudoku and logic grids.
+1. **Shapes in space**: turned shapes, mirror images, paper folding, cube nets, block buildings, overlays, and pieces that fit together.
+2. **Patterns and series**: color patterns, number and letter series, pictures that change step by step, and rule machines.
+3. **Grids and rules**: picture grids in the style of [Raven's matrices](https://en.wikipedia.org/wiki/Raven%27s_Progressive_Matrices), number grids and analogies.
+4. **Odd one out**: find the picture that does not belong, the one that follows a group's rule, or the card that completes a set.
+5. **Numbers**: shape equations, balance scales, counting, dice, clocks, coins, letter sums and story sums.
+6. **Pencil puzzles**: number paths, pyramids, math cages, Fillomino, rectangles, galaxies and other grid puzzles.
+7. **Paths and robots**: mazes, robot programs, shortest routes, and counting paths.
+8. **Computing**: machines, codes, stacks, sorting, flow charts and games, in the spirit of computer science puzzles.
+9. **Logic**: who stands where, mini sudoku, logic grids, truth tellers and liars, and code breaking.
 
 The ideas come from the question types of the [CogAT](https://www.riversideinsights.com/c/shop-all) and [NNAT](https://www.pearsonassessments.com/store/en/usd/p/100001822.html) ability tests, the [Math Kangaroo](https://mathkangaroo.org/) contest, [Beast Academy](https://beastacademy.com/) puzzles and the [Bebras](https://www.bebras.org/) computational thinking challenge. Every puzzle in the app is new: none is copied from those sources.
 
