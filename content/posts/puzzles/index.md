@@ -18,7 +18,7 @@ tags:
 
 ## Why this exists
 
-My four-year-old loves puzzles where you turn a shape in your head, spot the odd one out, or guess what comes next. These are the same kinds of questions you find in gifted-program tests and math contests for young children, and in Mensa-style tests for adults. I started by printing booklets of them, then wanted something that never runs out and grows with him. So I built a puzzle app: one puzzle at a time, at the level you choose, as many as you like.
+I was looking for short, fun logic puzzles for my kids: a few minutes of practice to exercise their brains, the way a little balance training exercises the body. I could not find anything simple to use, so I built it. Here it is.
 
 Play it below, or [open it full screen](/posts/puzzles/app/), which works best on a tablet.
 
