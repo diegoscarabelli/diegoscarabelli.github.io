@@ -2,7 +2,7 @@
 // solvers written here, separately from the generator, and proves exactly one option is right.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import shapes from '../../static/posts/puzzles/app/js/families/shapes.js';
 
@@ -221,9 +221,7 @@ for (const t of shapes) {
   test(`${t.id}: deterministic`, () => deterministic(t));
   test(`${t.id}: answer position varies`, () => answerSpread(t));
   test(`${t.id}: fast enough (200 puzzles at level 10)`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) t.generate(makeRng(9000 + i), 10);
-    assert.ok(performance.now() - t0 < 1000, `${t.id} took ${Math.round(performance.now() - t0)} ms`);
+    fastEnough(t, { seed: 9000, budgetMs: 1000 });
   });
   test(`${t.id}: options count grows with level`, () => {
     const n = (lv) => t.generate(makeRng(5), lv).options.length;

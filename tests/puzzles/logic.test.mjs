@@ -1,7 +1,7 @@
 // Tests for the logic family. Each check solves the puzzle again with its own simple solver.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import logic from '../../static/posts/puzzles/app/js/families/logic.js';
 
@@ -177,10 +177,7 @@ for (const type of logic) {
   test(`${type.id}: deterministic`, () => deterministic(type));
   test(`${type.id}: answer position varies`, () => answerSpread(type));
   test(`${type.id}: 200 puzzles at level 10 are fast`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) type.generate(makeRng(9000 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 1500, `${type.id} took ${ms.toFixed(0)} ms`);
+    fastEnough(type, { seed: 9000, budgetMs: 1500 });
   });
   test(`${type.id}: no em dashes in text`, () => {
     for (let level = 1; level <= 10; level++) {

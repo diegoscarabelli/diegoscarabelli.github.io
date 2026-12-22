@@ -3,7 +3,7 @@
 // exactly one option fits the rules, and that option is the marked answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import grids from '../../static/posts/puzzles/app/js/families/grids.js';
@@ -276,10 +276,7 @@ for (const t of grids) {
   });
 
   test(`${t.id}: 200 puzzles at level 10 in well under 2 s`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) t.generate(makeRng(55555 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 1500, `${t.id} took ${Math.round(ms)} ms`);
+    fastEnough(t, { seed: 55555, budgetMs: 1500 });
   });
 
   test(`${t.id}: no em dashes and short kid prompts at levels 1 to 3`, () => {

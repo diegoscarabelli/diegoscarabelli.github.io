@@ -1,7 +1,7 @@
 // Tests for the "odd one out" family. Run: node --test tests/puzzles/oddone.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import types, { buildOddOne, buildGroup, _internal } from '../../static/posts/puzzles/app/js/families/oddone.js';
 
@@ -119,10 +119,7 @@ for (const t of types) {
     for (const tpl of ['nest', 'polydots', 'fold', 'pair']) assert.ok(seen.has(tpl), `${t.id} level 9 never uses ${tpl}`);
   });
   test(`${t.id}: 200 puzzles at level 10 well under 2 s`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) t.generate(makeRng(31337 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 1500, `${ms.toFixed(0)} ms`);
+    fastEnough(t, { seed: 31337, budgetMs: 1500 });
   });
   test(`${t.id}: no em dashes in text`, () => {
     for (let level = 1; level <= 10; level++) {

@@ -37,3 +37,21 @@ export function answerSpread(type, level = 5, n = 300) {
   }
   assert.ok(counts.size >= 2, `${type.id}: the answer always sits in the same slot`);
 }
+
+/**
+ * Speed check: `n` puzzles of a type at `level` must take less than `budgetMs`. Robust on a busy
+ * machine: after a short warm-up it times up to three runs and keeps the fastest, and the budget is
+ * multiplied by the PUZZLE_TIME_SCALE environment variable when set (for slow or shared machines).
+ */
+export function fastEnough(type, { seed = 900, budgetMs, n = 200, level = 10 } = {}) {
+  const scale = Number(process.env.PUZZLE_TIME_SCALE) || 1;
+  const limit = budgetMs * scale;
+  for (let i = 0; i < 10; i++) type.generate(makeRng(seed + n + i), level);
+  let best = Infinity;
+  for (let run = 0; run < 3 && best >= limit; run++) {
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) type.generate(makeRng(seed + i), level);
+    best = Math.min(best, performance.now() - t0);
+  }
+  assert.ok(best < limit, `${type.id}: ${n} puzzles at level ${level} took ${Math.round(best)} ms (limit ${Math.round(limit)} ms)`);
+}

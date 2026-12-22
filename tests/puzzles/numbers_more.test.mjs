@@ -3,7 +3,7 @@
 // here (brute force where it can), mostly from the prompt text, and confirms exactly one option is right.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import types from '../../static/posts/puzzles/app/js/families/numbers_more.js';
@@ -520,10 +520,7 @@ for (const t of types) {
   test(`${t.id}: deterministic`, () => deterministic(t));
   test(`${t.id}: answer position varies`, () => { for (const level of [1, 5, 10]) answerSpread(t, level); });
   test(`${t.id}: 200 puzzles at level 10 are fast`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) t.generate(makeRng(900 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 2000, `${t.id} took ${Math.round(ms)} ms`);
+    fastEnough(t, { seed: 900, budgetMs: 2000 });
   });
 }
 

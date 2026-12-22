@@ -1,7 +1,7 @@
 // Tests for the patterns family. Each check solves the puzzle from the model's shown data with its own solver.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import patterns, {
   colorPatternModel, renderColorPattern,
@@ -200,9 +200,7 @@ for (const type of patterns) {
     for (const level of [1, 5, 10]) answerSpread(type, level);
   });
   test(`${type.id}: 200 puzzles at level 10 in well under 2 s`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) type.generate(makeRng(900 + i), 10);
-    assert.ok(performance.now() - t0 < 1500);
+    fastEnough(type, { seed: 900, budgetMs: 1500 });
   });
   test(`${type.id}: no em dashes and short kid prompts`, () => {
     for (let level = 1; level <= 10; level++) {

@@ -1,7 +1,7 @@
 // Tests for the paths family: each answer is checked by a solver written here, apart from the generator.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import paths from '../../static/posts/puzzles/app/js/families/paths.js';
 
@@ -171,10 +171,7 @@ for (const type of paths) {
     answerSpread(type, 10);
   });
   test(`${type.id}: 200 puzzles at level 10 in well under 2 s`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) type.generate(makeRng(900 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 1500, `${type.id} took ${Math.round(ms)} ms`);
+    fastEnough(type, { seed: 900, budgetMs: 1500 });
   });
 }
 

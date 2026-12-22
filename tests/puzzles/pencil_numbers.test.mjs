@@ -2,7 +2,7 @@
 // apart from the generator, and proves the full solution is unique and gives the star's value.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sweep, deterministic, answerSpread } from './helpers.mjs';
+import { sweep, deterministic, answerSpread, fastEnough } from './helpers.mjs';
 import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 import { problems } from '../../static/posts/puzzles/app/js/core/validate.js';
 import pencil from '../../static/posts/puzzles/app/js/families/pencil_numbers.js';
@@ -517,10 +517,7 @@ for (const t of pencil) {
   test(`${t.id}: deterministic`, () => deterministic(t));
   test(`${t.id}: answer position varies`, () => { for (const level of [1, 5, 10]) answerSpread(t, level); });
   test(`${t.id}: 200 puzzles at level 10 in under 2 s`, () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i++) t.generate(makeRng(555 + i), 10);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 2000, `${t.id}: ${ms.toFixed(0)} ms`);
+    fastEnough(t, { seed: 555, budgetMs: 2000 });
   });
 }
 
