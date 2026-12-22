@@ -6,11 +6,11 @@ import { plural } from './core/draw.js';
 import { initTheme } from './ui/theme.js';
 import { icons, illustration } from './ui/icons.js';
 import * as store from './ui/store.js';
+import { resolveTypes, summaryFor, toSaved } from './ui/selection.js';
+import { pickerHtml, openPicker, closePicker, isPickerOpen } from './ui/type_picker.js';
 
 const SET_SIZE = 10;
 const LETTERS = 'ABCDEF';
-const MIX = 'mix';
-const FAMILY_PREFIX = 'family:';
 const EMBEDDED = window.self !== window.top;
 
 const root = document.getElementById('app');
@@ -23,7 +23,8 @@ let ageBand = (level) => `level ${level}`;
 
 const state = {
   screen: 'start',
-  settings: store.loadSettings(),
+  settings: store.loadSettings(), // settings.types: the saved value ('all' or ids); see selectedIds()
+  types: [], // the picked type ids, all known (set at boot from settings.types)
   session: null,
   current: null,
   lastTypeId: null,
@@ -41,34 +42,19 @@ function announce(msg) {
   window.setTimeout(() => (announcer.textContent = msg), 30);
 }
 
-/** Types a selection draws from: the mix, one family, or one type. */
-function poolFor(sel) {
-  if (sel.startsWith(FAMILY_PREFIX)) {
-    const fam = FAMILIES.find((f) => f.id === sel.slice(FAMILY_PREFIX.length));
-    return fam ? fam.types : [];
-  }
-  if (sel !== MIX) {
-    const t = TYPES.find((x) => x.id === sel);
-    return t ? [t] : [];
-  }
-  return TYPES;
-}
+/** The picked types, as type specs (free play mixes among them). */
+const poolFor = (ids) => {
+  const set = new Set(ids);
+  return TYPES.filter((t) => set.has(t.id));
+};
 
-function selectionLabel(sel) {
-  if (sel.startsWith(FAMILY_PREFIX)) {
-    const fam = FAMILIES.find((f) => f.id === sel.slice(FAMILY_PREFIX.length));
-    return fam ? `All ${fam.name.charAt(0).toLowerCase()}${fam.name.slice(1)}` : 'Mix of all types';
-  }
-  if (sel !== MIX) {
-    const t = TYPES.find((x) => x.id === sel);
-    if (t) return t.name;
-  }
-  return 'Mix of all types';
-}
+const selectionLabel = (ids) => summaryFor(ids, FAMILIES);
 
-/** Replace a saved selection that no longer exists (a type renamed or removed) with the mix. */
-function validSelection(sel) {
-  return sel !== MIX && poolFor(sel).length === 0 ? MIX : sel;
+/** Set the picked types (a non-empty list of known ids) and save them. */
+function setTypes(ids) {
+  state.types = [...ids];
+  state.settings.types = toSaved(ids, FAMILIES);
+  saveSettings();
 }
 
 function saveSettings() {
@@ -81,8 +67,8 @@ function saveSettings() {
  * Make one puzzle for the selection and level. Never throws: a type that fails is logged with its seed
  * (so it can be reproduced) and another type or seed is tried.
  */
-function makePuzzle(sel, level) {
-  const pool = poolFor(sel);
+function makePuzzle(ids, level) {
+  const pool = poolFor(ids);
   if (!pool.length) return null;
   const failed = new Set();
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -145,18 +131,25 @@ const setFinished = () => state.session.mode === 'set' && state.session.results.
 
 // ---------- Rendering: start ----------
 
-function typeSelectHtml(id, sel) {
-  const opt = (value, label) => `<option value="${esc(value)}"${value === sel ? ' selected' : ''}>${esc(label)}</option>`;
-  let html = `<div class="select-wrap"><select class="select" id="${id}" data-setting="type">`;
-  html += opt(MIX, 'Mix of all types');
-  for (const fam of FAMILIES) {
-    if (!fam.types.length) continue;
-    html += `<optgroup label="${esc(fam.name)}">`;
-    if (fam.types.length > 1) html += opt(FAMILY_PREFIX + fam.id, selectionLabel(FAMILY_PREFIX + fam.id));
-    for (const t of fam.types) html += opt(t.id, t.name);
-    html += '</optgroup>';
-  }
-  return `${html}</select>${icons.chevron()}</div>`;
+const typePickerHtml = (id, labelId) => pickerHtml(id, state.types, FAMILIES, labelId);
+
+/**
+ * Open the type picker. Ticks save at once. In free play, closing with a changed selection replaces the puzzle
+ * (after a wrong try it counts as wrong, the same as a level change).
+ */
+function openTypes(trigger) {
+  const before = state.types.join(',');
+  openPicker(trigger, {
+    families: FAMILIES,
+    selected: state.types,
+    onChange: setTypes,
+    onClose: () => {
+      if (state.screen === 'puzzle' && state.session.mode === 'free' && state.types.join(',') !== before) {
+        settleWrong();
+        newPuzzle({ fromSettings: true });
+      }
+    },
+  });
 }
 
 function rangeHtml(id, level, describedBy) {
@@ -182,7 +175,7 @@ function renderStart() {
     empty
       ? `<div class="empty" role="status"><h2>Puzzles are on their way</h2><p>There are no puzzle types here yet. Please come back soon.</p></div>`
       : `<div class="form">
-    <div><label class="label" for="start-type">Puzzle type</label>${typeSelectHtml('start-type', s.type)}</div>
+    <div><span class="label" id="start-type-label">Puzzle types</span>${typePickerHtml('start-type', 'start-type-label')}</div>
     <div>
       <div class="level-head"><label class="label" for="start-level">Level</label><span class="level-value" id="start-level-value">${s.level} · ${esc(ageBand(s.level))}</span></div>
       ${rangeHtml('start-level', s.level, 'start-level-value')}
@@ -227,13 +220,13 @@ function lockedHtml() {
   const st = state.settings;
   return `<div class="locked-head"><span>Puzzle ${Math.min(n, SET_SIZE)} of ${SET_SIZE}</span></div>
   <ol class="progress" aria-label="${done} of ${SET_SIZE} done: ${s.right} right, ${s.wrong} wrong, ${s.skipped} skipped">${segs}</ol>
-  <div class="locked-line">${icons.lock(15)}<span>Set of 10 · Level ${st.level} · ${esc(selectionLabel(st.type))}. Exit to change.</span></div>`;
+  <div class="locked-line">${icons.lock(15)}<span>Set of 10 · Level ${st.level} · ${esc(selectionLabel(state.types))}. Exit to change.</span></div>`;
 }
 
 function settingsBarHtml() {
   const s = state.settings;
   return `<div class="settings-bar">
-  <div><label class="visually-hidden" for="bar-type">Puzzle type</label>${typeSelectHtml('bar-type', s.type)}</div>
+  <div><span class="visually-hidden" id="bar-type-label">Puzzle types</span>${typePickerHtml('bar-type', 'bar-type-label')}</div>
   <div>
     <div class="level-head"><label for="bar-level">Level</label><b id="bar-level-value">${s.level}</b></div>
     ${rangeHtml('bar-level', s.level)}
@@ -381,10 +374,11 @@ function scrollToTop() {
 
 /** Show a fresh puzzle at the current settings. fromSettings keeps focus on the control the player is using. */
 function newPuzzle({ fromSettings = false } = {}) {
-  const { type: sel, level } = state.settings;
-  const made = makePuzzle(sel, level);
+  const { level } = state.settings;
+  const ids = state.types;
+  const made = makePuzzle(ids, level);
   state.current = made
-    ? { ...made, selection: sel, selected: null, wrong: new Set(), triesLeft: allowedTries(level, made.puzzle.options.length), done: false, sheet: null, note: false }
+    ? { ...made, selection: selectionLabel(ids), selected: null, wrong: new Set(), triesLeft: allowedTries(level, made.puzzle.options.length), done: false, sheet: null, note: false }
     : null;
   renderQuestion();
   updateHeader();
@@ -407,7 +401,7 @@ function renderSummary() {
   const levels = [...s.levels].sort((a, b) => a - b);
   const levelText = levels.length <= 1 ? `level ${levels[0]}` : `levels ${levels[0]} to ${levels[levels.length - 1]}`;
   const sels = [...s.selections];
-  const typeText = sels.length === 1 ? selectionLabel(sels[0]).toLowerCase() : 'several types';
+  const typeText = sels.length === 1 ? sels[0].toLowerCase() : 'several type choices';
   const isSet = s.mode === 'set';
   root.innerHTML = `
 <section class="screen summary" aria-labelledby="sum-title">
@@ -558,6 +552,8 @@ const actions = {
 };
 
 root.addEventListener('click', (e) => {
+  const picker = e.target.closest('.picker-trigger');
+  if (picker) return isPickerOpen() ? closePicker() : openTypes(picker);
   const opt = e.target.closest('[data-option]');
   if (opt) return select(Number(opt.dataset.option));
   const btn = e.target.closest('[data-action]');
@@ -586,7 +582,6 @@ root.addEventListener('change', (e) => {
   const key = el.dataset.setting;
   if (!key) return;
   if (key === 'level') state.settings.level = Number(el.value);
-  else if (key === 'type') state.settings.type = el.value;
   else if (key === 'mode') {
     state.settings.mode = el.value === 'set' ? 'set' : 'free';
     const note = document.getElementById('mode-note');
@@ -601,7 +596,7 @@ root.addEventListener('change', (e) => {
 
 // Keyboard: 1-6 select, Enter check or next, H hint, S skip (not while a sheet is open), Escape close the sheet.
 document.addEventListener('keydown', (e) => {
-  if (state.screen !== 'puzzle' || !state.current || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (state.screen !== 'puzzle' || !state.current || isPickerOpen() || e.altKey || e.ctrlKey || e.metaKey) return;
   const t = e.target;
   if (t instanceof HTMLSelectElement || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
   const c = state.current;
@@ -678,7 +673,8 @@ async function boot() {
   if (EMBEDDED) document.documentElement.classList.add('embedded');
   watchHeight();
   await loadTypes();
-  state.settings.type = validSelection(state.settings.type);
+  state.types = resolveTypes(state.settings.types, FAMILIES);
+  state.settings.types = toSaved(state.types, FAMILIES);
   renderStart();
 }
 

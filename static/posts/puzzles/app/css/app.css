@@ -264,37 +264,228 @@ button {
   font-size: 13px;
 }
 
-/* Native select, styled. Families are <optgroup>s. */
-.select-wrap {
+/* ---------- Type picker (js/ui/type_picker.js) ---------- */
+.picker {
   position: relative;
 }
-.select-wrap .icon {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--sub);
-  pointer-events: none;
-}
-.select {
-  appearance: none;
-  -webkit-appearance: none;
+.picker-trigger {
   width: 100%;
   height: 52px;
   border-radius: 12px;
   border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  padding: 0 44px 0 14px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 16px;
   font-weight: 700;
+  text-align: left;
+}
+.picker-trigger:hover {
+  border-color: var(--accent);
+}
+.picker-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-trigger .icon {
+  color: var(--sub);
+  transition: transform 0.15s ease;
+}
+.picker-trigger[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.picker-backdrop.is-sheet {
+  background: rgba(0, 0, 0, 0.4);
+}
+.picker-panel {
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  text-align: left;
+}
+:root[data-theme='dark'] .picker-panel {
+  background: #333438;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+/* Wide screens: a dropdown under (or above) the trigger; JS sets max-height from the room left. */
+.picker-panel.is-pop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: max(100%, 360px);
+  max-width: calc(100vw - 32px);
+}
+.picker-panel.is-pop.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+/* Phones (full screen): a bottom sheet. */
+.picker-panel.is-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 85vh;
+  max-height: 85dvh;
+  border-radius: 22px 22px 0 0;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: rise 0.2s ease-out;
+}
+:root.picker-locked,
+:root.picker-locked body {
+  overflow: hidden;
+}
+/* Embedded in the post: part of the page flow (the frame grows), never taller than a phone screen. */
+.picker-panel.is-inline {
+  position: relative;
+  margin-top: 6px;
+  max-height: 460px;
+}
+.pk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.pk-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.pk-quick {
+  display: flex;
+  gap: 2px;
+}
+.pk-quick-btn {
+  min-height: 44px;
+  min-width: 56px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 15px;
+}
+.pk-quick-btn:hover {
+  background: var(--surface);
+}
+.pk-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+}
+.pk-fam + .pk-fam {
+  border-top: 1px solid var(--border);
+}
+.pk-fam-row {
+  display: flex;
+  align-items: center;
+}
+.pk-check {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 0 16px;
   cursor: pointer;
 }
-.select option,
-.select optgroup {
-  background: var(--bg);
-  color: var(--text);
+.pk-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.pk-check input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.pk-fam-check {
+  min-height: 48px;
+  font-weight: 700;
+}
+.pk-type {
+  padding-left: 48px;
+  font-size: 15px;
+}
+.pk-check:hover {
+  background: var(--surface);
+}
+:root[data-theme='dark'] .pk-check:hover,
+:root[data-theme='dark'] .pk-quick-btn:hover {
+  background: #3d3e43;
+}
+.pk-toggle {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: 6px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pk-toggle .icon {
+  transition: transform 0.15s ease;
+}
+.pk-toggle[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.pk-types {
+  padding-bottom: 6px;
+}
+.pk-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.pk-note {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bad-text);
+}
+.pk-done {
+  min-height: 48px;
+  min-width: 112px;
+  font-size: 17px;
 }
 
 /* Level slider: a real <input type=range>. --fill is set by JS (0% to 100%). */
@@ -409,6 +600,18 @@ button {
 }
 
 /* ---------- Start screen ---------- */
+/* Start sits right under the controls (no sticky bottom bar here); on wide full screens the group is centered. */
+:root .screen.start .dock {
+  position: static;
+  margin-top: 28px;
+  padding-top: 0;
+}
+@media (min-width: 560px) {
+  :root:not(.embedded) .screen.start {
+    justify-content: safe center;
+    padding-bottom: 6vh;
+  }
+}
 .brand {
   font-size: 14px;
   font-weight: 700;
@@ -532,7 +735,7 @@ button {
   gap: 12px;
   align-items: center;
 }
-.settings-bar .select {
+.settings-bar .picker-trigger {
   height: 44px;
   font-size: 15px;
   background: var(--surface-raised);

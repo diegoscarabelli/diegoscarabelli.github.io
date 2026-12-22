@@ -3,7 +3,11 @@
 
 const KEY = 'nsl-puzzles-v1';
 
-export const DEFAULT_SETTINGS = { type: 'mix', level: 3, mode: 'free' };
+// types: 'all' (every type, including types added later) or an array of type ids. Old saves had a single
+// `type` string ('mix', 'family:<id>' or a type id); loadSettings turns it into the new shape, and the app expands
+// 'family:<id>' entries and drops ids it does not know (see resolveTypes in js/app.js).
+export const ALL_TYPES = 'all';
+export const DEFAULT_SETTINGS = { types: ALL_TYPES, level: 3, mode: 'free' };
 const ZERO_TOTALS = { right: 0, wrong: 0, skipped: 0, firstTry: 0, played: 0 };
 
 function read() {
@@ -29,13 +33,25 @@ export function loadSettings() {
   const s = read().settings || {};
   const level = Number.isInteger(s.level) && s.level >= 1 && s.level <= 10 ? s.level : DEFAULT_SETTINGS.level;
   const mode = s.mode === 'set' ? 'set' : 'free';
-  const type = typeof s.type === 'string' && s.type ? s.type : DEFAULT_SETTINGS.type;
-  return { type, level, mode };
+  return { types: savedTypes(s), level, mode };
+}
+
+/** The saved type selection: 'all' or a list of ids (unknown ids are dropped later by the app). */
+function savedTypes(s) {
+  if (Array.isArray(s.types)) {
+    const ids = s.types.filter((x) => typeof x === 'string' && x);
+    return ids.length ? ids : ALL_TYPES;
+  }
+  if (s.types === ALL_TYPES) return ALL_TYPES;
+  // Older saves: one type, one family ('family:<id>') or the mix.
+  if (typeof s.type === 'string' && s.type && s.type !== 'mix') return [s.type];
+  return ALL_TYPES;
 }
 
 export function saveSettings(settings) {
   const data = read();
-  data.settings = { type: settings.type, level: settings.level, mode: settings.mode };
+  const types = Array.isArray(settings.types) ? [...settings.types] : ALL_TYPES;
+  data.settings = { types, level: settings.level, mode: settings.mode };
   write(data);
 }
 
