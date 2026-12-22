@@ -452,7 +452,7 @@ function sudokuLevel(level, rng) {
   }
 }
 
-/** Split the grid into random cages of 1 to maxSize side-touching cells. */
+/** Split the grid into random cages of side-touching cells, mostly up to maxSize; a lone cell joins a neighboring cage, so a cage can be larger and none has 1 cell. */
 function randomCages(rng, n, sol, maxSize) {
   const N = n * n;
   const taken = new Array(N).fill(false);
