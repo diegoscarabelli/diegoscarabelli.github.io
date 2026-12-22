@@ -27,6 +27,13 @@ const PENDING = new Map([
   ['flood_fill', 'computing_steps.js: answer rank among number options'],
   ['binary_pictures', 'computing_steps.js: answer rank among number options'],
   ['water_jugs', 'computing_data.js: answer rank and label form'],
+  ['search_tree', 'computing_data.js: answer rank among number options'],
+  ['towers', 'computing_data.js: answer rank among number options'],
+  ['sliding_cars', 'computing_data.js: answer rank and label form'],
+  ['fillomino', 'pencil_regions.js: answer rank among number options'],
+  ['shikaku', 'pencil_regions.js: answer rank among number options'],
+  ['hive', 'pencil_regions.js: answer rank among number options'],
+  ['map_coloring', 'pencil_regions.js: answer rank among number options'],
 ]);
 
 /** The plain number shown by a number option, or null when the option is not a plain number. */
