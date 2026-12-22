@@ -35,13 +35,29 @@ function numberChoices(rng, right, wrongs, k, what = '') {
   return finish(rng, items);
 }
 
-/** Options sorted by number (small to large), so the place of the answer carries no hint. */
-function sortedNumberChoices(rng, right, wrongs, k, what) {
-  // Two more near misses, so the answer does not always sit in the middle of a sorted row.
-  const f = numberChoices(rng, right, [...wrongs, right + 3, right - 3], k, what);
-  const vals = f.values.slice().sort((a, b) => a - b);
+/**
+ * Options sorted by number (small to large). The answer's place in the sorted row is drawn at random
+ * first, then wrong values are picked below and above it (named mistakes first, then near numbers), so
+ * neither the smallest, the biggest nor the middle option gives the answer away. Counts of things
+ * (`what` given) stay at 1 or more.
+ */
+function sortedNumberChoices(rng, right, wrongs, k, what, min = what ? 1 : 0) {
+  const ok = (v) => Number.isInteger(v) && v >= min && v !== right;
+  const named = [...new Set(wrongs.filter(ok))];
+  const side = (below) => {
+    const pick = rng.shuffle(named.filter((v) => (below ? v < right : v > right)));
+    for (let d = 1; d < 40; d++) {
+      const v = below ? right - d : right + d;
+      if (ok(v) && !pick.includes(v)) pick.push(v);
+    }
+    return pick;
+  };
+  const lower = side(true), upper = side(false);
+  // A rank drawn evenly from the ranks possible (upper always has room).
+  const rank = rng.int(0, Math.min(k - 1, lower.length));
+  const vals = [...lower.slice(0, rank), right, ...upper.slice(0, k - 1 - rank)].sort((a, b) => a - b);
   return {
-    options: vals.map((v) => ({ html: numberOption(v), label: what ? `${plural(v, what)}` : String(v) })),
+    options: vals.map((v) => ({ html: numberOption(v), label: what ? plural(v, what) : String(v) })),
     answer: vals.indexOf(right),
     values: vals,
   };
@@ -595,7 +611,7 @@ function drawContainer(kind, balls, x, y, cap) {
   const w = cap * d + 14, h = d + 12;
   out += rect(x, y, w, h, { fill: CELL, stroke: 'none' }) + line(x, y, x + w, y, { sw: 3 }) + line(x, y + h, x + w, y + h, { sw: 3 });
   balls.forEach((b, i) => (out += drawBall(b, x + 7 + r + 2 + i * d, y + h / 2, r)));
-  out += text(x + w + 4, y + h + 14, 'in', { size: 13, color: SUB, anchor: 'end' }) + text(x - 4, y + h + 14, 'out', { size: 13, color: SUB, anchor: 'start' });
+  out += text(x + w + 4, y + h + 16, 'in', { size: 20, color: SUB, anchor: 'end' }) + text(x - 4, y + h + 16, 'out', { size: 20, color: SUB, anchor: 'start' });
   return { out, w, h };
 }
 
@@ -606,8 +622,8 @@ function drawSteps(steps, x0, y0, perRow) {
   steps.forEach((s, i) => {
     const x = x0 + (i % perRow) * (cw + 8), y = y0 + Math.floor(i / perRow) * (ch + 10);
     out += rect(x, y, cw, ch, { fill: CELL, stroke: LINE, sw: 1.5, rx: 10 });
-    if (s.op === 'in') out += drawBall(s.ball, x + cw / 2, y + 25, 18) + arrow(x + cw / 2, y + 48, x + cw / 2, y + 68, { color: SUB, sw: 2.5, head: 8 }) + text(x + cw / 2, y + 80, 'in', { size: 13, color: SUB });
-    else out += `<circle cx="${x + cw / 2}" cy="${y + 25}" r="18" fill="none" stroke="${SUB}" stroke-width="2" stroke-dasharray="4 3"/>` + arrow(x + cw / 2, y + 68, x + cw / 2, y + 48, { color: ACCENT, sw: 2.5, head: 8 }) + text(x + cw / 2, y + 80, 'out', { size: 13, color: ACCENT });
+    if (s.op === 'in') out += drawBall(s.ball, x + cw / 2, y + 25, 18) + arrow(x + cw / 2, y + 46, x + cw / 2, y + 62, { color: SUB, sw: 2.5, head: 8 }) + text(x + cw / 2, y + 77, 'in', { size: 20, color: SUB });
+    else out += `<circle cx="${x + cw / 2}" cy="${y + 25}" r="18" fill="none" stroke="${SUB}" stroke-width="2" stroke-dasharray="4 3"/>` + arrow(x + cw / 2, y + 62, x + cw / 2, y + 46, { color: ACCENT, sw: 2.5, head: 8 }) + text(x + cw / 2, y + 77, 'out', { size: 20, color: ACCENT });
   });
   return { out, w: Math.min(steps.length, perRow) * (cw + 8), h: Math.ceil(steps.length / perRow) * (ch + 10) };
 }
@@ -687,12 +703,13 @@ function stackStepsPuzzle(rng, level) {
   const res = runSteps(kind, steps);
   const other = runSteps(kind === 'stack' ? 'queue' : 'stack', steps);
   const shown = level <= 2 ? steps.filter((s) => s.op === 'in') : steps;
-  const perRow = shown.length <= 7 ? shown.length : Math.ceil(shown.length / 2);
+  // At most 5 cards a row keeps the picture narrow, so the 20-unit labels stay readable (about 11 px) on a phone.
+  const perRow = Math.ceil(shown.length / Math.ceil(shown.length / 5));
   const sp = drawSteps(shown, 0, 0, perRow);
   const cont = drawContainer(kind, [], 0, 0, kind === 'stack' ? Math.min(n, 4) : Math.min(n, 4));
   const gap = 28;
   const W = sp.w + gap + cont.w + 30;
-  const H = Math.max(sp.h, cont.h + 24) + 6;
+  const H = Math.max(sp.h, cont.h + (kind === 'stack' ? 8 : 40)) + 6;
   const stem = svg(W, H, `<g transform="translate(4 4)">${sp.out}</g><g transform="translate(${sp.w + gap + 14} ${kind === 'stack' ? 8 : 20})">${cont.out}</g>`, `${kind === 'stack' ? 'A tube' : 'A pipe'} and the steps: ${shown.map((s) => (s.op === 'in' ? `${ballName(s.ball)} in` : 'one ball out')).join(', ')}`);
   const meta = { kind: 'stack_steps', container: kind, question: q, steps: steps.map((s) => (s.op === 'in' ? { op: 'in', ball: { ...s.ball } } : { op: 'out' })) };
   if (q === 'order') {
@@ -977,7 +994,7 @@ function generateSorting(rng, level) {
 // 5. Sorting trees: yes/no question trees that send shapes to boxes
 // ---------------------------------------------------------------------------------------------
 
-const DT_NODES = [1, 2, 2, 3, 3, 4, 4, 5, 5, 5];
+const DT_NODES = [2, 2, 2, 3, 3, 4, 4, 5, 5, 5];
 
 /** Does an item answer yes to a question { attr, value }? */
 const dtYes = (item, q) => item[q.attr] === q.value;
@@ -1111,7 +1128,7 @@ function allItems(attrs) {
 }
 
 /**
- * Sorting trees. Level knobs: questions in the tree (1 at level 1 up to 5), what they ask about (color and
+ * Sorting trees. Level knobs: questions in the tree (2 at levels 1 to 3, up to 5), what they ask about (color and
  * shape at levels 1 to 3, then size from level 4 and hollow or solid from level 6), and the question: which
  * box a shape lands in (all levels), which shape lands in a given box (from level 5, wrong shapes differ in one
  * or two features), and from level 7 which question is hidden under "?" when the boxes show what landed in them.
@@ -1191,7 +1208,7 @@ function generateDecisionTree(rng, level) {
     if (good.length !== 1) continue;
     const bad = rng.shuffle(allQs.filter((q) => !fits(q)));
     const k = Math.min(level >= 9 ? 5 : 4, 1 + bad.length);
-    if (k < 3) continue;
+    if (k < 4) continue;
     const qOpt = (q) => ({ html: svg(76, 40, rect(6, 3, 64, 34, { fill: CELL, stroke: INK, sw: 2, rx: 10 }) + dtQuestionArt(q, 38, 20), `Question: ${dtQuestionText(q)}`), label: dtQuestionText(q) });
     const right = good[0];
     const { options, answer, values } = finish(rng, [right, ...bad.slice(0, k - 1)].map((q, i) => ({ ...qOpt(q), value: q, correct: i === 0 })));
@@ -1325,7 +1342,7 @@ function placeFor(root, k) {
 const BST_RULE = 'In this tree, smaller numbers are always down to the left and bigger numbers down to the right.';
 
 function bstWherePuzzle(rng, level) {
-  const n = [1, 2, 3, 5, 6, 7][level - 1];
+  const n = [2, 2, 3, 5, 6, 7][level - 1];
   const maxV = level <= 3 ? 9 : 40;
   for (let t = 0; t < 100; t++) {
     const pool = rng.sample([...Array(maxV).keys()].map((x) => x + 1), n + 1);
@@ -1446,7 +1463,7 @@ function halvingPuzzle(rng, level) {
     stem: '',
     options, answer, layout: 'row',
     hint: 'Each guess at the middle cuts what is left about in half. How many halvings until one number is left?',
-    explanation: `${g} guesses can tell apart up to ${2 ** g - 1} numbers (1 + 2 + 4 + ...), and ${g - 1} guesses only ${2 ** (g - 1) - 1}, fewer than ${N}.`,
+    explanation: `${plural(g, 'guess', 'guesses')} can tell apart up to ${2 ** g - 1} numbers (1 + 2 + 4 + ...), and ${plural(g - 1, 'guess', 'guesses')} only ${2 ** (g - 1) - 1}, fewer than ${N}.`,
     meta: { kind: 'halving_worst', N, values },
   };
 }
@@ -1527,7 +1544,7 @@ function drawJugs(caps, st, names) {
     out += `<path d="M${x} ${y - 6} L${x} ${y + h} L${x + w} ${y + h} L${x + w} ${y - 6}" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
     out += text(x + w / 2, H - 20, `${names[i]}: ${c} L`, { size: 14, weight: 700 });
   });
-  const label = caps.map((c, i) => `jug ${names[i]} holds ${c} liters and has ${st[i]} in it`).join('; ');
+  const label = caps.map((c, i) => `jug ${names[i]} holds ${plural(c, 'liter')} and has ${st[i]} in it`).join('; ');
   return svg(14 + caps.length * (w + gap) - gap + 14, H, out, label);
 }
 
@@ -1535,7 +1552,8 @@ const JUG_NAMES = ['A', 'B', 'C'];
 const stateText = (st) => st.map((v, i) => `${JUG_NAMES[i]} ${v}`).join(', ');
 
 function jugPourPuzzle(rng, level) {
-  const a = rng.int(level === 1 ? 3 : 4, level === 1 ? 5 : 7);
+  // Level 3 (three steps) uses bigger jugs, so what is left is not nearly always 1 liter.
+  const a = level === 3 ? rng.int(6, 10) : rng.int(level === 1 ? 3 : 4, level === 1 ? 5 : 7);
   const b = rng.int(level === 1 ? 1 : 2, a - 1);
   const caps = [a, b];
   let st = [a, 0];
@@ -1554,7 +1572,7 @@ function jugPourPuzzle(rng, level) {
   const right = st[0];
   if (right === 0 && level >= 2) return null;
   const wrongs = [a - b, b, a - st[1], right + 1, right - 1].filter((w) => w !== right && w >= 0 && w <= a);
-  const { options, answer, values } = sortedNumberChoices(rng, right, wrongs, level === 1 ? 3 : 4, 'liter');
+  const { options, answer, values } = sortedNumberChoices(rng, right, wrongs, level === 1 ? 3 : 4, 'liter', 0);
   const stepText = steps.length === 1 ? 'You pour jug A into jug B until B is full.' : `You do this, in order: ${steps.join(', then ')}. A pour stops when one jug is empty or full.`;
   return {
     prompt: `${stepText} How many liters are left in jug A?`,
@@ -1638,13 +1656,13 @@ function jugCannotPuzzle(rng, level) {
 }
 
 /**
- * Water jugs. Level knobs: levels 1 to 3 follow 1 to 3 given steps with two small jugs and ask what is left;
+ * Water jugs. Level knobs: levels 1 to 3 follow 1 to 3 given steps with two jugs (up to 10 liters) and ask what is left;
  * levels 4 to 7 ask the fewest steps (with a tap and a drain) to measure an amount, 2 to 6 steps; levels 7 to
  * 10 add three jugs with no tap (6 to 11 steps) and "which amount can you never get" (the full search of
  * states proves it).
  */
 function generateJugs(rng, level) {
-  for (let t = 0; t < 30; t++) {
+  for (let t = 0; t < 200; t++) {
     let p;
     if (level <= 3) p = jugPourPuzzle(rng, level);
     else if (level <= 6) p = jugFewestPuzzle(rng, level, false);
@@ -1714,21 +1732,22 @@ function nimMoves(maxTake) {
 }
 
 /**
- * Who wins? Level knobs: levels 1 to 3 have one pile of 2 to 7 sticks, take 1 or 2, the last stick wins;
- * levels 4 and 5 take 1 to 3 from up to 13 sticks; levels 6 and 7 use odd move sets (like 1, 3 or 4) and
- * sometimes the last stick loses; levels 8 to 10 use 2 or 3 piles (take any number, or up to 3, from one
+ * Who wins? Level knobs: levels 1 to 3 have one pile of 3 to 9 sticks, take 1, 2 or 3, the last stick
+ * wins; levels 4 and 5 do the same from up to 13 sticks; levels 6 and 7 use sets of four moves (like 1, 3,
+ * 4 or 5) and sometimes the last stick loses; levels 8 to 10 use 2 or 3 piles (take any number, or up to 3, from one
  * pile). Every puzzle has exactly one winning move, found by searching the whole game.
  */
 function generateTwoPlayer(rng, level) {
   for (let attempt = 0; attempt < 300; attempt++) {
     if (level <= 7) {
-      const S = level <= 3 ? [1, 2] : level <= 5 ? [1, 2, 3] : rng.pick([[1, 3, 4], [1, 2, 4], [1, 4], [2, 3], [1, 3], [1, 2, 5]]);
+      // Every take-able amount is an option: 3 of them up to level 5, 4 from level 6.
+      const S = level <= 5 ? [1, 2, 3] : rng.pick([[1, 2, 3, 4], [1, 3, 4, 5], [1, 2, 4, 5], [1, 2, 3, 5], [2, 3, 4, 5], [1, 2, 4, 6]]);
       const misere = level >= 6 && S.includes(1) && rng.chance(0.4);
-      const maxN = [4, 5, 7, 10, 13, 15, 20][level - 1];
-      const n = rng.int(level === 1 ? 2 : 4, maxN);
+      const maxN = [6, 7, 9, 10, 13, 15, 20][level - 1];
+      const n = rng.int(level === 1 ? 3 : 4, maxN);
       const win = gameSolver(singlePileMoves(S), misere);
       const legal = S.filter((k) => k <= n);
-      if (legal.length < 2) continue;
+      if (legal.length < S.length) continue;
       const good = legal.filter((k) => !win([n - k]));
       if (good.length !== 1) continue;
       const right = good[0];
@@ -1899,8 +1918,10 @@ function towersFewestPuzzle(rng, level, next) {
     if (next) {
       const moves = hanoiMoves(pegOf);
       const good = moves.filter(([, , nx]) => D.get(nx.join('')) === d - 1);
-      if (good.length !== 1 || moves.length < 2) continue;
-      const opts = moves.map(([a, b]) => [a, b]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      // Options: every move of a top disc, including ones that break the rule (a usual slip), at least 4.
+      const tops = [0, 1, 2].filter((a) => stacks[a].length);
+      const opts = tops.flatMap((a) => [0, 1, 2].filter((b) => b !== a).map((b) => [a, b]));
+      if (good.length !== 1 || opts.length < 4) continue;
       const right = opts.findIndex(([a, b]) => a === good[0][0] && b === good[0][1]);
       return {
         prompt: `Move all the discs to peg C. Move one top disc at a time, and never put a bigger disc on a smaller one. What is the first move of the shortest way?`,
@@ -1909,7 +1930,7 @@ function towersFewestPuzzle(rng, level, next) {
         answer: right,
         layout: 'row',
         hint: 'The biggest disc that is not yet on C has to get there. What must happen to the discs above it first?',
-        explanation: `${PEGS[opts[right][0]]} to ${PEGS[opts[right][1]]} starts the shortest way, which takes ${plural(d, 'move')} in all. The other moves make the way longer.`,
+        explanation: `${PEGS[opts[right][0]]} to ${PEGS[opts[right][1]]} starts the shortest way, which takes ${plural(d, 'move')} in all. Each other move either puts a bigger disc on a smaller one or makes the way longer.`,
         meta: { kind: 'towers_next', n: nn, pegOf, values: opts },
       };
     }
@@ -2055,7 +2076,7 @@ function randomLot(rng, n, count, trucks) {
 
 const LOT = [
   // [board size, other cars, trucks, fewest moves range]; levels 8 to 10 start from LOT_HARD layouts.
-  [4, [1, 2], false, [2, 2]],
+  [4, [2, 2], false, [2, 2]],
   [4, [2, 3], false, [2, 3]],
   [5, [3, 4], false, [3, 4]],
   [5, [4, 5], false, [3, 5]],
@@ -2146,10 +2167,11 @@ function carIcon(c) {
 }
 
 /**
- * Parking lot. Level knobs (see LOT): board size (4 by 4 up to 6 by 6), the number of other cars (1 to 12,
- * trucks of length 3 from level 5) and the range of the fewest moves (2 at level 1, up to 14 at level 10).
- * Levels 1 to 4 ask which car has to move first (exactly one car starts every shortest way); levels 3 to 10
- * ask the fewest number of moves, where sliding one car any distance is one move.
+ * Parking lot. Level knobs (see LOT): board size (4 by 4 up to 6 by 6), the number of other cars (2 to 12,
+ * trucks of length 3 from level 5) and the range of the fewest moves (2 at level 1, up to 16 at level 10).
+ * Levels 1 to 4 ask which car has to move first (exactly one car starts every shortest way; the red car is
+ * one of the wrong options); levels 3 to 10 ask the fewest number of moves (at least 4), where sliding one
+ * car any distance is one move.
  */
 function generateParking(rng, level) {
   const [n, carRange, trucks, [lo, hi]] = LOT[level - 1];
@@ -2163,7 +2185,10 @@ function generateParking(rng, level) {
     if (!space) continue;
     // Start from a position of the wanted difficulty: any reachable position can be the puzzle.
     let cands = [];
-    space.toGoal.forEach((d, i) => d >= lo && d <= hi && cands.push(i));
+    // A number question needs at least 4 moves, so the answer can take any place among 4 sorted options.
+    const low = q === 'fewest' ? Math.max(lo, 4) : lo;
+    space.toGoal.forEach((d, i) => d >= low && d <= hi && cands.push(i));
+    if (q === 'first' && lot.cars.length < (level <= 2 ? 3 : 4)) continue;
     if (q === 'first') cands = cands.filter((i) => {
       const f = firstMovers(space, i);
       return f.length === 1 && f[0] !== 0;
@@ -2192,10 +2217,9 @@ function generateParking(rng, level) {
   const rule = 'Cars slide only forward or backward along their length.';
   if (q === 'first') {
     const right = res.firstCars[0];
-    const others = rng.shuffle([...Array(cars.length).keys()].filter((i) => i !== 0 && i !== right)).slice(0, 3);
-    const k = Math.min(level <= 2 ? 3 : 4, 1 + others.length);
-    const chosen = [right, ...others.slice(0, k - 1)];
-    if (chosen.length < 2) chosen.push(0);
+    // Wrong options: other cars, and the red car itself (moving it first is the usual slip).
+    const others = rng.shuffle([...Array(cars.length).keys()].filter((i) => i !== right));
+    const chosen = [right, ...others.slice(0, (level <= 2 ? 3 : 4) - 1)];
     const { options, answer, values } = finish(rng, chosen.map((i) => ({ ...carIcon(cars[i]), value: i, correct: i === right })));
     return {
       prompt: level <= 2 ? `${rule} The red car wants to drive out at the arrow. Which car must move first?` : `${rule} To get the red car out at the arrow in the fewest moves, which car moves first?`,
