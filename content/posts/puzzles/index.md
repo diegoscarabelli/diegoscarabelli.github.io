@@ -26,7 +26,7 @@ Play it below, or [open it full screen](/posts/puzzles/app/), which works best o
 
 ## How to play
 
-1. Pick a puzzle type, or keep "Mix of all types".
+1. Pick the puzzle types you want: one, a few, whole families, or all of them.
 2. Pick a level from 1 to 10. Levels 1 to 3 suit ages 4 to 6, levels 4 and 5 ages 7 to 9, levels 6 and 7 ages 10 to 13, levels 8 and 9 teens and adults, and level 10 is for experts.
 3. Pick a mode. **Free play** keeps going until you stop, and you can change the type or the level at any question. **Set of 10** locks the settings for a round of ten.
 4. Tap an answer, then Check. A wrong answer gives you a hint and another try. After the last try, the app shows the right answer and explains it.
