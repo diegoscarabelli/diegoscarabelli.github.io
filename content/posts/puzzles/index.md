@@ -16,9 +16,7 @@ tags:
 
 <!--more-->
 
-## Why this exists
-
-I was looking for short, fun logic puzzles for my kids: a few minutes of practice to exercise their brains, the way a little balance training exercises the body. I could not find anything simple to use, so I built it. Here it is.
+I was looking for short, fun logic puzzles for my kids: a few minutes of practice to exercise their brains, ready to play at any moment, with fresh ones every time. I could not find anything like that, so here it is.
 
 Play it below, or [open it full screen](/posts/puzzles/app/), which works best on a tablet.
 
