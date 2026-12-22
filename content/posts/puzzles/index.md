@@ -22,7 +22,7 @@ I was looking for short, fun logic puzzles for my kids: a few minutes of practic
 
 Play it below, or [open it full screen](/posts/puzzles/app/), which works best on a tablet.
 
-{{< app src="/posts/puzzles/app/" title="Puzzles app" height="760" message="nsl-puzzles-height" >}}
+{{< app src="/posts/puzzles/app/" title="Puzzles app" height="760" message="nsl-puzzles-height" scroll="nsl-puzzles-scroll" >}}
 
 ## How to play
 

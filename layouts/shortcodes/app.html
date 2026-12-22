@@ -1,13 +1,16 @@
 {{- /*
   Embed an interactive app from static/ in an iframe whose height follows the app.
-  The app posts { type: <message>, height: <px> } to its parent; only messages from this iframe resize it.
+  The app posts { type: <message>, height: <px> } to its parent to set the frame's height, and
+  { type: <scroll>, top: <px>, bottom: <px> } (a part of the app, in app coordinates) to have the page
+  scroll that part into view. Only messages from this iframe count.
   Params: src (required), title (iframe title for screen readers), height (starting height in px, default 720),
-  message (message type to listen for, default "nsl-app-height").
+  message (height message type, default "nsl-app-height"), scroll (scroll message type, default "nsl-app-scroll").
 */ -}}
 {{- $src := .Get "src" -}}
 {{- $title := .Get "title" | default "Embedded app" -}}
 {{- $height := .Get "height" | default "720" -}}
 {{- $message := .Get "message" | default "nsl-app-height" -}}
+{{- $scroll := .Get "scroll" | default "nsl-app-scroll" -}}
 {{- $id := printf "app-embed-%d" .Ordinal -}}
 <div class="app-embed" style="width: 100%;">
   <iframe id="{{ $id }}" src="{{ $src }}" title="{{ $title }}" loading="lazy"
@@ -21,6 +24,15 @@
       var d = e.data;
       if (d && d.type === {{ $message }} && typeof d.height === 'number' && d.height > 0) {
         frame.style.height = Math.ceil(d.height) + 'px';
+      } else if (d && d.type === {{ $scroll }} && typeof d.top === 'number' && typeof d.bottom === 'number') {
+        // Scroll the least that shows the part, its top first when it is taller than the window.
+        var r = frame.getBoundingClientRect();
+        var top = r.top + d.top, bottom = r.top + d.bottom, view = window.innerHeight, margin = 16;
+        var by = bottom + margin > view ? Math.min(bottom + margin - view, top - margin) : top < margin ? top - margin : 0;
+        if (by) {
+          var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          window.scrollBy({ top: by, behavior: calm ? 'auto' : 'smooth' });
+        }
       }
     });
   })();

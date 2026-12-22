@@ -6,12 +6,12 @@ import { plural } from './core/draw.js';
 import { initTheme } from './ui/theme.js';
 import { icons, illustration } from './ui/icons.js';
 import * as store from './ui/store.js';
-import { resolveTypes, summaryFor, toSaved } from './ui/selection.js';
+import { resolveTypes, summaryFor, toSaved, pickBalanced } from './ui/selection.js';
 import { pickerHtml, openPicker, closePicker, isPickerOpen } from './ui/type_picker.js';
+import { EMBEDDED, HEIGHT_MESSAGE, tellParent, revealInParent } from './ui/embed.js';
 
 const SET_SIZE = 10;
 const LETTERS = 'ABCDEF';
-const EMBEDDED = window.self !== window.top;
 
 const root = document.getElementById('app');
 const announcer = document.getElementById('announcer');
@@ -78,7 +78,7 @@ function makePuzzle(ids, level) {
       const fresh = candidates.filter((t) => t.id !== state.lastTypeId);
       if (fresh.length) candidates = fresh;
     }
-    const type = pick.pick(candidates);
+    const type = pickBalanced(pick, candidates);
     const seed = randomSeed();
     try {
       const puzzle = type.generate(makeRng(seed), level);
@@ -158,8 +158,8 @@ function rangeHtml(id, level, describedBy) {
 }
 
 const MODE_NOTES = {
-  free: 'Keep going as long as you like. Change the type or level at any time.',
-  set: 'Ten puzzles at one type and level. Exit to change them.',
+  free: 'Keep going as long as you like. Change the types or level at any time.',
+  set: 'Ten puzzles from the picked types at one level. Exit to change them.',
 };
 
 function renderStart() {
@@ -291,6 +291,8 @@ function renderQuestion() {
     <div class="options ${layout}${many}" role="group" aria-labelledby="prompt">${opts}</div>
   </div>
   <div class="dock" id="dock"></div>`;
+  // Long numbers shrink to fit their option (see .pz-num in the stylesheet).
+  q.querySelectorAll('.option .pz-num').forEach((el) => el.style.setProperty('--len', Math.max(2, el.textContent.trim().length)));
   renderDock();
 }
 
@@ -354,7 +356,7 @@ function renderDock() {
   if (sheet) {
     const btn = sheet.querySelector('button');
     btn.focus({ preventScroll: true });
-    if (EMBEDDED) sheet.scrollIntoView({ block: 'nearest' });
+    revealInParent(sheet);
   }
 }
 
@@ -635,11 +637,7 @@ function watchHeight() {
     const h = Math.ceil(document.body.getBoundingClientRect().height);
     if (h === last) return;
     last = h;
-    try {
-      window.parent.postMessage({ type: 'nsl-puzzles-height', height: h }, '*');
-    } catch {
-      /* ignore */
-    }
+    tellParent({ type: HEIGHT_MESSAGE, height: h });
   };
   if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
   window.addEventListener('resize', post);

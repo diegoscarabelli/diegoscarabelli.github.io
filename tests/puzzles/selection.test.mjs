@@ -1,7 +1,8 @@
 // The type selection: reading saved values (old and new shapes) and naming a selection briefly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTypes, summaryFor, toSaved, isAll } from '../../static/posts/puzzles/app/js/ui/selection.js';
+import { resolveTypes, summaryFor, toSaved, isAll, pickBalanced } from '../../static/posts/puzzles/app/js/ui/selection.js';
+import { makeRng } from '../../static/posts/puzzles/app/js/core/rng.js';
 
 const t = (id, name) => ({ id, name });
 const FAMILIES = [
@@ -44,4 +45,13 @@ test('summaries are short and name the selection', () => {
   assert.equal(s(ALL.filter((x) => x !== 'dice' && x !== 'mazes')), 'All but 2 types');
   assert.equal(s(['turned', 'mirror', 'dice', 'counting', 'mazes']), 'Numbers + 3 types');
   assert.equal(s(['turned', 'dice', 'mazes', 'sudoku']), '4 types');
+});
+
+test('free play picks a family evenly, then a type in it', () => {
+  const big = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, family: 'computing' }));
+  const cands = [...big, { id: 'odd', family: 'oddone' }];
+  const rng = makeRng(3);
+  let odd = 0;
+  for (let i = 0; i < 2000; i++) if (pickBalanced(rng, cands).id === 'odd') odd++;
+  assert.ok(odd > 850 && odd < 1150, `the one-type family came up ${odd} times in 2000`);
 });

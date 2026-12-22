@@ -81,3 +81,14 @@ export function summaryFor(ids, families) {
   }
   return plural(k, 'type');
 }
+
+/**
+ * Choose the next type for free play: first a family, evenly among the families that have a type in
+ * `candidates`, then a type within it. So a family with many types does not crowd out a small one.
+ * `candidates` are type specs with a `family` field; `rng` has `pick`.
+ */
+export function pickBalanced(rng, candidates) {
+  const fams = [...new Set(candidates.map((t) => t.family))];
+  const fam = rng.pick(fams);
+  return rng.pick(candidates.filter((t) => t.family === fam));
+}

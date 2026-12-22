@@ -359,6 +359,10 @@ button {
   margin-top: 6px;
   max-height: 460px;
 }
+/* In the post, wheel scrolling past either end of the list carries on to the page. */
+.picker-panel.is-inline .pk-list {
+  overscroll-behavior: auto;
+}
 .pk-head {
   display: flex;
   align-items: center;
@@ -961,9 +965,12 @@ button {
 .option[disabled] {
   cursor: default;
 }
+/* Numbers shrink to fit their option: --len (set by the app) is the number of characters, and a
+   bold digit is about 0.66em wide, so 140cqi / --len keeps the number inside the option. */
 .pz-num {
-  font-size: 34px;
+  font-size: clamp(14px, calc(140cqi / var(--len, 2)), 34px);
   font-weight: 700;
+  white-space: nowrap;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }

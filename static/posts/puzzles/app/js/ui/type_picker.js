@@ -4,9 +4,9 @@
 // Ticking applies at once; Done, Escape or a click outside closes; focus stays inside while open.
 import { icons } from './icons.js';
 import { visibleFamilies, summaryFor } from './selection.js';
+import { EMBEDDED, revealInParent } from './embed.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const EMBEDDED = window.self !== window.top;
 const PHONE = '(max-width: 639px)';
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type="hidden"])';
 
@@ -231,6 +231,6 @@ export function openPicker(trigger, { families, selected, onChange, onClose }) {
     },
   };
   sync();
-  if (EMBEDDED) panel.scrollIntoView({ block: 'nearest' });
+  revealInParent(panel);
   panel.querySelector(FOCUSABLE).focus({ preventScroll: true });
 }
